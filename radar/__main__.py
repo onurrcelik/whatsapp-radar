@@ -30,10 +30,10 @@ def cmd_report(args) -> None:
           f"{stats['total']} mesaj saklanıyor.")
     _none, data = report.build(use_llm=not args.no_llm)
     if data.get("llm_error"):
-        print(f"Uyarı: Gemma analizi eksik: {data['llm_error']}", file=sys.stderr)
+        print(f"Uyarı: model analizi eksik: {data['llm_error']}", file=sys.stderr)
     readable = [w for w in data["waiting"] if not w["excluded"]]
     waiting = sum(1 for w in readable if not page.is_closed(w))
-    print(f"Gemma'ya sorulan sohbet: {data.get('llm_asked', 0)}")
+    print(f"Modele sorulan sohbet: {data.get('llm_asked', 0)}")
     print(f"Cevap bekleyen: {waiting} · Kapanmış görünen: {len(readable) - waiting} · "
           f"Sessizleşen: {len(data['quiet'])}")
     if not args.no_open:
@@ -117,7 +117,7 @@ def main() -> int:
     sub.add_parser("chats", help="sohbet listesini oluştur/güncelle (mesaj metni okumaz)").set_defaults(run=cmd_chats)
     sub.add_parser("pick", help="tarayıcıda seçim ekranını aç (hariç listesi)").set_defaults(run=cmd_pick)
     rep = sub.add_parser("report", help="mesajları güncelle, raporu üret ve aç")
-    rep.add_argument("--no-llm", action="store_true", help="Gemma'ya hiçbir şey gönderme")
+    rep.add_argument("--no-llm", action="store_true", help="Modele hiçbir şey gönderme")
     rep.add_argument("--no-open", action="store_true", help="panoyu açma, yalnızca verileri yenile")
     rep.set_defaults(run=cmd_report)
     sub.add_parser("open", help="panoyu son verilerle aç (WhatsApp'ı yeniden okumadan)").set_defaults(run=cmd_open)

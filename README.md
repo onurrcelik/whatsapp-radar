@@ -22,8 +22,9 @@ The screenshot uses made-up people and messages.
    opens the copy read-only, and deletes it afterwards. It never connects to WhatsApp: no linked
    device, no QR code, no way to send a message, no read receipts.
 2. Messages of the chats you allow are stored in a private database on your Mac.
-3. Gemma 4 31B on Amazon Bedrock reads the recent messages of each chat that changed and returns
-   JSON: does it need a reply, what was promised, by whom.
+3. A model reads the recent messages of each chat that changed and returns JSON: does it need a
+   reply, what was promised, by whom. Gemma 4 31B on Amazon Bedrock by default; Claude if you
+   choose it (see "Choosing the model").
 4. Optionally, your sent mail and calendar are checked (read-only) so that things you already
    handled by email or by booking a meeting are closed automatically.
 5. The board is a local web page served on `127.0.0.1`, behind a random path that only your
@@ -35,6 +36,7 @@ The screenshot uses made-up people and messages.
 - **Python 3.11 or newer.** No packages to install.
 - An **Amazon Bedrock API key** with access to `google.gemma-4-31b` in `eu-central-1`.
   Another model or region: set `BEDROCK_MODEL_ID` and `BEDROCK_REGION`.
+  Or use Claude instead: an Anthropic API key, or Claude Code signed in on this Mac.
 
 ## Setup
 
@@ -115,10 +117,27 @@ python3 -m radar google ~/Downloads/client_secret_XXXX.json
 Both permissions are read-only. In Testing mode Google ends the permission about once a week;
 the board then shows a banner with a button to renew it. `python3 -m radar google --off` disconnects.
 
+## Choosing the model
+
+Under Settings on the board, "Who writes the summaries" lists three choices. One that is not set
+up cannot be chosen.
+
+| Choice | Needs | Messages go to |
+| --- | --- | --- |
+| Gemma (default) | the Bedrock key from step 1 | Amazon |
+| Claude | an Anthropic API key in the Keychain: `security add-generic-password -s whatsapp-radar-anthropic -a "$USER" -w` | Anthropic |
+| Claude Code | the `claude` command installed and signed in on this Mac | Anthropic |
+
+Claude Code is asked as a plain model: no tools, no settings, no MCP servers, in an empty folder,
+with nothing saved. Changing the model keeps the summaries already written; only chats with new
+messages are put to the new one. Other Claude models: set `ANTHROPIC_MODEL` (default
+`claude-sonnet-5-6`) or `RADAR_CLAUDE_CODE_MODEL` (default `sonnet`).
+
 ## Privacy
 
 - **Excluded chats** are never read, stored or sent anywhere.
-- **What leaves your Mac:** the recent messages of the other chats go to Bedrock for analysis, and,
+- **What leaves your Mac:** the recent messages of the other chats go to the model you chose (Bedrock, or
+  Anthropic with Claude) for analysis, and,
   if Google is connected, the subject and snippet of matching sent mails. Nothing else.
   `python3 -m radar report --no-llm` sends nothing at all.
 - **What stays on your Mac:** the message database, your settings and the Google client file live in

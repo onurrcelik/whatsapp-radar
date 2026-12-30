@@ -399,6 +399,54 @@ class ServerTest(ReportFixture):
         self.assertEqual(chats.my_name(), "Deniz")
         self.assertEqual(self._get("settings")["name"], "Deniz")
 
+    def test_another_model_is_used_only_when_it_is_set_up(self):
+        from unittest import mock
+        from radar import chats, llm
+        self.assertEqual(chats.ENGINES, llm.ENGINES)
+        for name in ("AWS_BEARER_TOKEN_BEDROCK", "ANTHROPIC_API_KEY", "RADAR_ENGINE"):
+            self.addCleanup(os.environ.pop, name, None)
+        os.environ.pop("ANTHROPIC_API_KEY", None)
+        missing = mock.Mock(returncode=1, stdout="")
+        with mock.patch("radar.llm.subprocess.run", return_value=missing), mock.patch("radar.llm.claude_binary", side_effect=llm.LLMError("no")):
+            found = self._get("settings")
+            self.assertEqual(found["engine"], "gemma")
+            self.assertEqual([e["ready"] for e in found["engines"]], [False, False, False])
+            self.assertEqual(self._post("settings", {"engine": "claude"}), 409)      # no key: stays on Gemma
+            self.assertEqual(chats.engine(), "gemma")
+            os.environ["ANTHROPIC_API_KEY"] = "test-only-not-a-key"
+            self.assertEqual(self._post("settings", {"engine": "nope"}), 200)       # unknown: ignored
+            self.assertEqual(self._post("settings", {"engine": "claude"}), 200)
+            found = self._get("settings")
+        self.assertEqual((chats.engine(), found["engine"]), ("claude", "claude"))
+        self.assertNotIn("test-only", str(found))
+        sent = []
+        def post(url, headers, body, read, who):
+            sent.append((url, sorted(headers), body["model"]))
+            return read({"content": [{"type": "text", "text": '{"durum": "kapanmis"}'}]})
+        with mock.patch("radar.llm._post", side_effect=post):
+            self.assertEqual(llm.asker(chats.engine())("merhaba"), '{"durum": "kapanmis"}')
+        self.assertEqual(sent, [("https://api.anthropic.com/v1/messages", ["anthropic-version", "x-api-key"], llm.CLAUDE_MODEL)])
+
+    def test_claude_code_is_asked_without_tools_or_settings(self):
+        import json
+        from unittest import mock
+        from radar import llm
+        done = mock.Mock(returncode=0, stdout=json.dumps({"is_error": False, "result": '{"durum": "belirsiz"}'}))
+        with mock.patch("radar.llm.subprocess.run", return_value=done) as run:
+            self.assertEqual(llm.claude_code("x", "/bin/claude"), '{"durum": "belirsiz"}')
+        args, kwargs = run.call_args
+        command = args[0]
+        self.assertEqual(command[command.index("--tools") + 1], "")
+        self.assertEqual(command[command.index("--setting-sources") + 1], "")
+        self.assertIn("--strict-mcp-config", command)
+        self.assertIn("--no-session-persistence", command)
+        self.assertNotIn("x", command)                         # the chat text goes in on stdin, not on the command line
+        self.assertEqual(kwargs["input"], "x")
+        self.assertNotIn("ANTHROPIC_API_KEY", kwargs["env"])
+        failed = mock.Mock(returncode=1, stdout=json.dumps({"is_error": True, "result": "Not logged in"}))
+        with mock.patch("radar.llm.subprocess.run", return_value=failed), self.assertRaises(llm.LLMError):
+            llm.claude_code("x", "/bin/claude")
+
 
     def test_language_changes_the_page_and_asks_the_summaries_again(self):
         import json, re, urllib.request

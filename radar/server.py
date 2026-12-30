@@ -115,13 +115,10 @@ def save_pick(off_ids) -> int:
 
 def settings_state() -> dict:
     """What the settings screen shows. Keys and tokens stay in the Keychain."""
-    try:
-        llm.api_key()
-        key = True
-    except llm.LLMError:
-        key = False
-    return {"name": chats.my_name(), "lang": chats.language(), "off": len(chats.marked_jids()), "model": llm.MODEL, "region": llm.REGION,
-            "key": key, "google": "expired" if google_expired() else "on" if google.connected() else "off",
+    engines = llm.engines()
+    return {"name": chats.my_name(), "lang": chats.language(), "off": len(chats.marked_jids()),
+            "engine": chats.engine(), "engines": engines,
+            "key": next(e["ready"] for e in engines if e["id"] == chats.engine()), "google": "expired" if google_expired() else "on" if google.connected() else "off",
             "daily": DAILY_HOUR}
 
 
@@ -301,6 +298,11 @@ def make_server(port: int = PORT, use_llm: bool = True) -> tuple[ThreadingHTTPSe
                     chats.set_language(lang)
                     if store.db_path().exists():
                         store.forget_answers()   # the next refresh writes them again, in the new language
+                engine = body.get("engine")
+                if engine in chats.ENGINES and engine != chats.engine():
+                    if not next(e["ready"] for e in llm.engines() if e["id"] == engine):
+                        return self._reply(409, b"not ready")
+                    chats.set_engine(engine)     # answers already written stay; only new messages go to the new model
                 return self._reply(200, b"ok")
             if action == "refresh":
                 try:

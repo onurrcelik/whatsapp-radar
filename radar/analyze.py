@@ -155,8 +155,7 @@ def analyze_waiting(db, chats: list[tuple[str, str]], now: float, ask=None, bots
         return {"asked": 0, "failed": 0, "error": None}
 
     if ask is None:
-        key = llm.api_key()
-        ask = lambda prompt: llm.chat(prompt, key)  # noqa: E731
+        ask = llm.asker(chatlist.engine())
     today = f"{datetime.fromtimestamp(now):%d.%m.%Y}"
     tail = chatlist.language_note()
 

@@ -6,6 +6,7 @@ may be read at all: `load_exclusions` refuses.
 """
 
 import json
+import os
 import re
 from dataclasses import dataclass
 from datetime import datetime
@@ -171,6 +172,7 @@ def is_number(name: str) -> bool:
 
 
 LANGUAGES = ("tr", "en")
+ENGINES = ("gemma", "claude", "claude-code")
 
 # Added to every prompt when summaries are wanted in English; Turkish needs no note.
 ENGLISH_NOTE = ("\n\nIMPORTANT: write every free-text value of the JSON in English, whatever language the chat is in. "
@@ -189,6 +191,22 @@ def set_language(lang: str) -> None:
         raise ValueError(lang)
     settings = _settings()
     settings["lang"] = lang
+    path = settings_path()
+    path.write_text(json.dumps(settings, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    path.chmod(0o600)
+
+
+def engine() -> str:
+    """Which model writes the summaries (settings.json "engine"): Gemma unless another one is chosen."""
+    chosen = os.environ.get("RADAR_ENGINE") or _settings().get("engine")
+    return chosen if chosen in ENGINES else "gemma"
+
+
+def set_engine(name: str) -> None:
+    if name not in ENGINES:
+        raise ValueError(name)
+    settings = _settings()
+    settings["engine"] = name
     path = settings_path()
     path.write_text(json.dumps(settings, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     path.chmod(0o600)

@@ -281,8 +281,12 @@ TEMPLATE = r"""<!doctype html>
   #prefs .dlg-head .icon { top:18px; right:18px; }
   #prefs .dlg-body { padding:0 28px 22px; }
   .sect-t { font-size:15px; font-weight:600; margin:16px 0 12px; }
-  .model { position:relative; border:1px solid var(--line); border-radius:14px; background:var(--bg);
-           padding:14px 16px; display:flex; align-items:center; gap:14px; }
+  .models { display:grid; gap:8px; }
+  .model { position:relative; border:1px solid var(--line); border-radius:14px; background:var(--bg); color:inherit; font:inherit;
+           padding:14px 16px; display:flex; align-items:center; gap:14px; text-align:left; width:100%; cursor:pointer; }
+  .model:disabled { cursor:default; } .model:not(.on):disabled { opacity:.55; }
+  .model.on { border-color:var(--ok, #2faa5e); box-shadow:0 0 0 1px var(--ok, #2faa5e) inset; }
+  .model:not(:disabled):hover { border-color:var(--dim); }
   .model .what { flex:1; min-width:0; } .model b { display:block; font-size:15px; }
   .model .what span { color:var(--dim); font-size:13px; }
   .model .use { color:var(--dim); font-size:13px; white-space:nowrap; }
@@ -491,9 +495,9 @@ const T = {
     refreshing: "Yenileniyor…", refreshFailed: "Yenilenemedi: ", refreshFailedShort: " · yenilenemedi",
     hOpen: "Cevap bekleyenler", hQuiet: "Sessiz", hLater: "Döneceklerim", hOwed: "Bana dönecekler",
     banner: "Google izninin süresi doldu: gönderdiğin mailler ve takvimin şu an dikkate alınmıyor.", renew: "Google iznini yenile",
-    pickLead: "Kapattığın sohbetin mesajları hiç okunmaz, saklanmaz ve modele gönderilmez. Açık olanların son mesajları özet için Gemma'ya gider.",
+    pickLead: "Kapattığın sohbetin mesajları hiç okunmaz, saklanmaz ve modele gönderilmez. Açık olanların son mesajları özet için seçtiğin modele gider.",
     search: "Sohbet ara…", people: "Kişiler", groups: "Gruplar", offTab: "Okunmayanlar", cancel: "Vazgeç", save: "Kaydet", close: "Kapat",
-    newest: a => "Son mesaj " + a + " önce", noGemma: "Gemma'ya ulaşılamadı", noGoogle: "Google'a ulaşılamadı",
+    newest: a => "Son mesaj " + a + " önce", noGemma: "Modele ulaşılamadı", noGoogle: "Google'a ulaşılamadı",
     notSaved: "Kaydedilemedi.", noServer: "Sunucuya ulaşılamadı. Sayfayı yeniden aç.",
     items: { todo: "Senden beklenen", promise: "Verdiğin söz", plan: "Havada kalan plan", owed: "Sana verilen söz" },
     laterEmpty: "Bir maddede \"Döneceğim\" dediğinde burada durur.", owedEmpty: "Sana söz verip dönmeyen kimse yok.",
@@ -512,14 +516,16 @@ const T = {
     meta: (n, last, old) => n + " mesaj · son " + last + (old ? " · arşivli" : ""), noMatch: "Eşleşen sohbet yok.",
     readingChats: "Sohbetler okunuyor…", noChats: "Sohbet listesi okunamadı. ", saving: "Kaydediliyor…", retry: "Kaydedilemedi. Tekrar dene.",
     loading: "Yükleniyor…", yourName: "Adın", saved: "Kaydedildi", failed: "Olmadı", choose: "Sohbetleri seç", who: "Özetleri kim yazıyor",
-    inUse: "Kullanımda", noKey: "Anahtar bulunamadı",
-    whoNote: "Kendi Amazon Bedrock anahtarınla çalışır; anahtar Anahtar Zinciri'nde durur. Mesajlar Amazon'a gider.", nameWhy: "Gruplarda sana sorulan soruları bulmak için kullanılır.",
+    inUse: "Kullanımda", use: "Bunu kullan", notReady: "Kurulu değil", viaCode: "bu Mac'teki Claude Code oturumun",
+    whoNote: "Gemma seçiliyken mesajlar Amazon'a, Claude ya da Claude Code seçiliyken Anthropic'e gider. Anahtarlar Anahtar Zinciri'nde durur; kurulum README'de. " +
+      "Modeli değiştirmek yazılmış özetleri silmez, yalnızca yeni mesajlar yeni modele sorulur.",
+    engineAsk: (name, to) => "Özetleri " + name + " yazsın mı? Bundan sonra okunabilir sohbetlerin son mesajları " + to + " şirketine gider.", nameWhy: "Gruplarda sana sorulan soruları bulmak için kullanılır.",
     offCount: n => n + " sohbetin mesajları hiç okunmuyor.", mail: "Gmail ve Takvim", renewShort: "İzni yenile",
     mailExpired: "İznin süresi doldu; mailler ve takvim şu an dikkate alınmıyor.", mailOn: "Bağlı, yalnızca okuma izniyle.",
     mailOff: "Bağlı değil. Kurulum adımları README'de.", auto: "Otomatik yenileme", autoWhen: h => "Her sabah " + h + ":00'da ve panoyu açtığında.",
     noSettings: "Ayarlar okunamadı.", language: "Dil", languageWhy: "Değiştirince bütün özetler yeniden yazılır; son mesajlar bir kez daha gönderilir.",
     toLight: "Açık tema", toDark: "Koyu tema", switchTo: "Dil: Türkçe (English'e geç)",
-    switchAsk: "Pano İngilizceye geçsin mi? Bütün özetler yeniden yazılır; son mesajlar Gemma'ya bir kez daha gider.",
+    switchAsk: "Pano İngilizceye geçsin mi? Bütün özetler yeniden yazılır; son mesajlar modele bir kez daha gider.",
     locale: "tr-TR",
   },
   en: {
@@ -527,9 +533,9 @@ const T = {
     refreshing: "Refreshing…", refreshFailed: "Refresh failed: ", refreshFailedShort: " · refresh failed",
     hOpen: "Needs you", hQuiet: "Gone quiet", hLater: "Later", hOwed: "They owe you",
     banner: "The Google permission has run out: your sent mail and calendar are not looked at right now.", renew: "Renew Google permission",
-    pickLead: "Messages of a chat you switch off are never read, stored or sent to the model. Recent messages of the others go to Gemma for the summaries.",
+    pickLead: "Messages of a chat you switch off are never read, stored or sent to the model. Recent messages of the others go to the model you chose for the summaries.",
     search: "Search chats…", people: "People", groups: "Groups", offTab: "Never read", cancel: "Cancel", save: "Save", close: "Close",
-    newest: a => "Newest message " + a + " ago", noGemma: "Gemma could not be reached", noGoogle: "Google could not be reached",
+    newest: a => "Newest message " + a + " ago", noGemma: "The model could not be reached", noGoogle: "Google could not be reached",
     notSaved: "That could not be saved.", noServer: "The server is not answering. Open the page again.",
     items: { todo: "For you to do", promise: "You promised", plan: "Plan left open", owed: "They promised you" },
     laterEmpty: "Things you put off land here.", owedEmpty: "Nobody owes you anything.",
@@ -548,14 +554,16 @@ const T = {
     meta: (n, last, old) => n + " messages · last " + last + (old ? " · archived" : ""), noMatch: "No chat matches.",
     readingChats: "Reading the chat list…", noChats: "The chat list could not be read. ", saving: "Saving…", retry: "That could not be saved. Try again.",
     loading: "Loading…", yourName: "Your name", saved: "Saved", failed: "Failed", choose: "Choose chats", who: "Who writes the summaries",
-    inUse: "In use", noKey: "No key found",
-    whoNote: "Runs on your own Amazon Bedrock key, which stays in the Keychain. Messages go to Amazon.", nameWhy: "Used to spot questions asked to you in groups.",
+    inUse: "In use", use: "Use this", notReady: "Not set up", viaCode: "your Claude Code sign-in on this Mac",
+    whoNote: "With Gemma, messages go to Amazon; with Claude or Claude Code, to Anthropic. Keys stay in the Keychain; the README has the setup. " +
+      "Changing the model keeps the summaries already written: only new messages are put to the new one.",
+    engineAsk: (name, to) => "Let " + name + " write the summaries? From now on, recent messages of the chats that can be read go to " + to + ".", nameWhy: "Used to spot questions asked to you in groups.",
     offCount: n => n === 1 ? "1 chat is never read." : n + " chats are never read.", mail: "Gmail and Calendar", renewShort: "Renew permission",
     mailExpired: "The permission has run out; mail and calendar are not looked at right now.", mailOn: "Connected, read-only.",
     mailOff: "Not connected. The README has the setup steps.", auto: "Automatic refresh", autoWhen: h => "Every morning at " + h + ":00 and whenever you open the board.",
     noSettings: "Settings could not be read.", language: "Language", languageWhy: "Changing it writes every summary again, so recent messages are sent once more.",
     toLight: "Light theme", toDark: "Dark theme", switchTo: "Language: English (switch to Türkçe)",
-    switchAsk: "Switch the board to Turkish? Every summary is written again, so recent messages go to Gemma once more.",
+    switchAsk: "Switch the board to Turkish? Every summary is written again, so recent messages go to the model once more.",
     locale: "en-GB",
   },
 };
@@ -870,10 +878,19 @@ function openPrefs() {
       tongue.append(b);
     });
     tongue.style.setProperty("--at", S.lang === "en" ? 1 : 0);
-    const model = el("div", "model"), about = el("div", "what"), use = el("span", "use");
-    about.append(el("b", "", "Gemma"), el("span", "", S.model + " · Amazon Bedrock " + S.region));
-    use.append(el("i", "led" + (S.key ? "" : " bad")), S.key ? L.inUse : L.noKey);
-    model.append(about, use);
+    // One card per model. Choosing another one changes where the messages go, so it asks first.
+    const model = el("div", "models");
+    S.engines.forEach(e => {
+      const on = e.id === S.engine, card = el("button", "model" + (on ? " on" : "")), about = el("div", "what"), use = el("span", "use");
+      about.append(el("b", "", e.name), el("span", "", e.model + " · " + (e.via || L.viaCode)));
+      use.append(el("i", "led" + (on ? (e.ready ? "" : " bad") : " none")), on ? (e.ready ? L.inUse : L.notReady) : e.ready ? L.use : L.notReady);
+      card.append(about, use); card.disabled = on || !e.ready; card.setAttribute("aria-pressed", String(on));
+      card.addEventListener("click", () => {
+        if (!confirm(L.engineAsk(e.name, e.to))) return;
+        send("settings", { engine: e.id }).then(r => { if (!r.ok) throw new Error(); openPrefs(); }).catch(() => alert(L.notSaved));
+      });
+      model.append(card);
+    });
     const choose = el("button", "act", L.choose);
     choose.addEventListener("click", () => { document.getElementById("prefs").close(); openPicker(); });
     const rows = [

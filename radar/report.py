@@ -170,14 +170,8 @@ def _never(_prompt: str) -> str:
 
 
 def _gemma():
-    """Ask Gemma; the key is read only if something is really asked."""
-    key = []
-
-    def ask(prompt: str) -> str:
-        if not key:
-            key.append(analyze.llm.api_key())
-        return analyze.llm.chat(prompt, key[0])
-    return ask
+    """Ask the chosen model; its key is read only if something is really asked."""
+    return analyze.llm.asker(chatlist.engine())
 
 
 def load(db, now: float, use_llm: bool = False, ask=None, fetch=None) -> dict:
