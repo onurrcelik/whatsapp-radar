@@ -200,15 +200,21 @@ TEMPLATE = r"""<!doctype html>
 <html lang="tr"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>WhatsApp radar</title>
+<script>try { const t = localStorage.getItem("radar-theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch (e) {}</script>
 <style>
   :root { color-scheme: light dark;
     --bg:#f3f3f0; --card:#fff; --text:#1b1b19; --dim:#72726c; --line:#e3e3dd; --hover:#f0efe9;
     --active:#1b1b19; --active-text:#fff; --alert:#c2410c; --alert-bg:#fff1e6;
     --ok:#15803d; --mine:#dcf5d0; --theirs:#fff; --chat:#ece7df; --bar:#2a78d6; }
-  @media (prefers-color-scheme: dark) { :root {
+  @media (prefers-color-scheme: dark) { :root:not([data-theme=light]) {
     --bg:#131312; --card:#1c1c1a; --text:#ecece7; --dim:#96968f; --line:#2f2f2b; --hover:#262623;
     --active:#ecece7; --active-text:#131312; --alert:#fb923c; --alert-bg:#3a2413;
     --ok:#4ade80; --mine:#1f4d3a; --theirs:#2a2a27; --chat:#161614; --bar:#3987e5; } }
+  :root[data-theme=dark] { color-scheme:dark;
+    --bg:#131312; --card:#1c1c1a; --text:#ecece7; --dim:#96968f; --line:#2f2f2b; --hover:#262623;
+    --active:#ecece7; --active-text:#131312; --alert:#fb923c; --alert-bg:#3a2413;
+    --ok:#4ade80; --mine:#1f4d3a; --theirs:#2a2a27; --chat:#161614; --bar:#3987e5; }
+  :root[data-theme=light] { color-scheme:light; }
   * { box-sizing:border-box; }
   html, body { height:100%; }
   body { margin:0; background:var(--bg); color:var(--text); overflow:hidden;
@@ -255,6 +261,7 @@ TEMPLATE = r"""<!doctype html>
                         stroke-linecap:round; stroke-linejoin:round; flex:none; }
   #refresh { display:inline-flex; align-items:center; gap:7px; margin-left:4px; }
   .icon[hidden], #refresh[hidden] { display:none; }
+  #theme .moon, .is-dark #theme .sun { display:none; } .is-dark #theme .moon { display:block; }
   .act, .mini, .tick { transition:transform .12s, background .15s, opacity .15s; }
   .act:active:not(:disabled), .mini:active, .tick:active, .icon:active { transform:scale(.96); }
   dialog { border:1px solid var(--line); border-radius:16px; background:var(--card); color:var(--text); padding:0;
@@ -269,10 +276,20 @@ TEMPLATE = r"""<!doctype html>
   .dlg-body { padding:0 20px 8px; overflow:auto; min-height:0; flex:0 1 auto; }   /* a basis of 0 collapses it in Safari */
   .dlg-foot { display:flex; align-items:center; gap:10px; padding:12px 20px; border-top:1px solid var(--line); flex:none; }
   .dlg-foot .sum { flex:1; color:var(--dim); min-width:0; }
-  .set { display:flex; align-items:center; gap:14px; padding:14px 0; border-top:1px solid var(--line); }
-  .set:first-child { border-top:0; }
-  .set .what { flex:1; min-width:0; } .set .what b { display:block; }
-  .set .what span { color:var(--dim); font-size:12.5px; line-height:1.4; }
+  #prefs { width:min(680px, calc(100vw - 32px)); }
+  #prefs .dlg-head { padding:26px 60px 4px 28px; } #prefs .dlg-head h2 { font-size:24px; }
+  #prefs .dlg-head .icon { top:18px; right:18px; }
+  #prefs .dlg-body { padding:0 28px 22px; }
+  .sect-t { font-size:15px; font-weight:600; margin:16px 0 12px; }
+  .model { position:relative; border:1px solid var(--line); border-radius:14px; background:var(--bg);
+           padding:14px 16px; display:flex; align-items:center; gap:14px; }
+  .model .what { flex:1; min-width:0; } .model b { display:block; font-size:15px; }
+  .model .what span { color:var(--dim); font-size:13px; }
+  .model .use { color:var(--dim); font-size:13px; white-space:nowrap; }
+  .sect-n { color:var(--dim); margin:14px 0 8px; line-height:1.5; font-size:14px; }
+  .set { display:flex; align-items:center; gap:16px; padding:16px 0 4px; }
+  .set .what { flex:1; min-width:0; } .set .what b { display:block; font-size:15px; font-weight:600; margin-bottom:2px; }
+  .set .what span { color:var(--dim); font-size:13px; line-height:1.45; }
   .field { font:inherit; padding:7px 10px; border-radius:9px; border:1px solid var(--line); background:var(--bg);
            color:var(--text); min-width:0; }
   .field:focus-visible { outline:2px solid var(--ok); outline-offset:1px; }
@@ -408,6 +425,11 @@ TEMPLATE = r"""<!doctype html>
   </div>
   <div class="tools">
     <div class="stats" id="stats"></div>
+    <button class="icon" id="tongue" hidden>
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.8 2.6 4 5.6 4 9s-1.2 6.4-4 9c-2.8-2.6-4-5.6-4-9s1.2-6.4 4-9z"/></svg></button>
+    <button class="icon" id="theme">
+      <svg viewBox="0 0 24 24" class="sun"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"/></svg>
+      <svg viewBox="0 0 24 24" class="moon"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></svg></button>
     <button class="icon" id="pick" data-tt="neverRead" title="Okunmayacak sohbetler" aria-label="Okunmayacak sohbetler" hidden>
       <svg viewBox="0 0 24 24"><path d="M3 3l18 18"/><path d="M10.6 5.2A9.8 9.8 0 0 1 12 5c5 0 8.5 4.2 9.5 7-.4 1.1-1.2 2.4-2.3 3.6M6.5 6.6C4.4 8 3 10.2 2.5 12c1 2.8 4.5 7 9.5 7 1.6 0 3-.4 4.3-1.1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg></button>
     <button class="icon" id="settings" data-tt="settings" title="Ayarlar" aria-label="Ayarlar" hidden>
@@ -490,11 +512,14 @@ const T = {
     meta: (n, last, old) => n + " mesaj · son " + last + (old ? " · arşivli" : ""), noMatch: "Eşleşen sohbet yok.",
     readingChats: "Sohbetler okunuyor…", noChats: "Sohbet listesi okunamadı. ", saving: "Kaydediliyor…", retry: "Kaydedilemedi. Tekrar dene.",
     loading: "Yükleniyor…", yourName: "Adın", saved: "Kaydedildi", failed: "Olmadı", choose: "Sohbetleri seç", who: "Özetleri kim yazıyor",
-    keyOk: " · anahtar Anahtar Zinciri'nde", keyMissing: " · anahtar bulunamadı", nameWhy: "Gruplarda sana sorulan soruları bulmak için kullanılır.",
+    inUse: "Kullanımda", noKey: "Anahtar bulunamadı",
+    whoNote: "Kendi Amazon Bedrock anahtarınla çalışır; anahtar Anahtar Zinciri'nde durur. Mesajlar Amazon'a gider.", nameWhy: "Gruplarda sana sorulan soruları bulmak için kullanılır.",
     offCount: n => n + " sohbetin mesajları hiç okunmuyor.", mail: "Gmail ve Takvim", renewShort: "İzni yenile",
     mailExpired: "İznin süresi doldu; mailler ve takvim şu an dikkate alınmıyor.", mailOn: "Bağlı, yalnızca okuma izniyle.",
     mailOff: "Bağlı değil. Kurulum adımları README'de.", auto: "Otomatik yenileme", autoWhen: h => "Her sabah " + h + ":00'da ve panoyu açtığında.",
     noSettings: "Ayarlar okunamadı.", language: "Dil", languageWhy: "Değiştirince bütün özetler yeniden yazılır; son mesajlar bir kez daha gönderilir.",
+    toLight: "Açık tema", toDark: "Koyu tema", switchTo: "Dil: Türkçe (English'e geç)",
+    switchAsk: "Pano İngilizceye geçsin mi? Bütün özetler yeniden yazılır; son mesajlar Gemma'ya bir kez daha gider.",
     locale: "tr-TR",
   },
   en: {
@@ -523,11 +548,14 @@ const T = {
     meta: (n, last, old) => n + " messages · last " + last + (old ? " · archived" : ""), noMatch: "No chat matches.",
     readingChats: "Reading the chat list…", noChats: "The chat list could not be read. ", saving: "Saving…", retry: "That could not be saved. Try again.",
     loading: "Loading…", yourName: "Your name", saved: "Saved", failed: "Failed", choose: "Choose chats", who: "Who writes the summaries",
-    keyOk: " · key in the Keychain", keyMissing: " · no key found", nameWhy: "Used to spot questions asked to you in groups.",
+    inUse: "In use", noKey: "No key found",
+    whoNote: "Runs on your own Amazon Bedrock key, which stays in the Keychain. Messages go to Amazon.", nameWhy: "Used to spot questions asked to you in groups.",
     offCount: n => n === 1 ? "1 chat is never read." : n + " chats are never read.", mail: "Gmail and Calendar", renewShort: "Renew permission",
     mailExpired: "The permission has run out; mail and calendar are not looked at right now.", mailOn: "Connected, read-only.",
     mailOff: "Not connected. The README has the setup steps.", auto: "Automatic refresh", autoWhen: h => "Every morning at " + h + ":00 and whenever you open the board.",
     noSettings: "Settings could not be read.", language: "Language", languageWhy: "Changing it writes every summary again, so recent messages are sent once more.",
+    toLight: "Light theme", toDark: "Dark theme", switchTo: "Language: English (switch to Türkçe)",
+    switchAsk: "Switch the board to Turkish? Every summary is written again, so recent messages go to Gemma once more.",
     locale: "en-GB",
   },
 };
@@ -836,16 +864,20 @@ function openPrefs() {
       b.addEventListener("click", () => {
         if (code === S.lang) return;
         pick(tongue, b); [...tongue.children].forEach(x => { x.disabled = true; });
-        send("settings", { lang: code }).then(r => { if (!r.ok) throw new Error(); document.getElementById("prefs").close(); refresh(false); })
-          .catch(() => alert(L.notSaved));
+        document.getElementById("prefs").close();
+        setLanguage(code).catch(() => alert(L.notSaved));
       });
       tongue.append(b);
     });
     tongue.style.setProperty("--at", S.lang === "en" ? 1 : 0);
+    const model = el("div", "model"), about = el("div", "what"), use = el("span", "use");
+    about.append(el("b", "", "Gemma"), el("span", "", S.model + " · Amazon Bedrock " + S.region));
+    use.append(el("i", "led" + (S.key ? "" : " bad")), S.key ? L.inUse : L.noKey);
+    model.append(about, use);
     const choose = el("button", "act", L.choose);
     choose.addEventListener("click", () => { document.getElementById("prefs").close(); openPicker(); });
     const rows = [
-      line(L.who, state(S.key ? "" : "bad", "Gemma (" + S.model + ") · Amazon Bedrock " + S.region + (S.key ? L.keyOk : L.keyMissing))),
+      el("div", "sect-t", L.who), model, el("p", "sect-n", L.whoNote),
       line(L.language, L.languageWhy, tongue),
       line(L.yourName, L.nameWhy, name, save),
       line(L.neverRead, L.offCount(S.off), choose),
@@ -860,7 +892,31 @@ function openPrefs() {
 document.querySelectorAll("dialog").forEach(d => {
   d.addEventListener("click", e => { if (e.target === d || e.target.closest("[data-close]")) d.close(); });   // outside, or a close button
 });
+// Light or dark: follows the Mac until I choose one here; the choice is kept in this browser.
+const themeBtn = document.getElementById("theme"), darkNow = matchMedia("(prefers-color-scheme: dark)");
+function paintTheme() {
+  const chosen = document.documentElement.dataset.theme, dark = chosen ? chosen === "dark" : darkNow.matches;
+  document.documentElement.classList.toggle("is-dark", dark);
+  themeBtn.title = dark ? L.toLight : L.toDark; themeBtn.setAttribute("aria-label", themeBtn.title);
+  return dark;
+}
+themeBtn.addEventListener("click", () => {
+  const next = paintTheme() ? "light" : "dark";
+  document.documentElement.dataset.theme = next;
+  try { localStorage.setItem("radar-theme", next); } catch (e) {}
+  paintTheme();
+});
+darkNow.addEventListener("change", paintTheme); paintTheme();
+function setLanguage(code) {
+  return send("settings", { lang: code }).then(r => { if (!r.ok) throw new Error(); refresh(false); });
+}
 if (D.live) {
+  const tongueBtn = document.getElementById("tongue"), other = D.lang === "en" ? "tr" : "en";
+  tongueBtn.hidden = false; tongueBtn.title = L.switchTo; tongueBtn.setAttribute("aria-label", L.switchTo);
+  tongueBtn.addEventListener("click", () => {
+    if (!confirm(L.switchAsk)) return;
+    tongueBtn.disabled = true; setLanguage(other).catch(() => { tongueBtn.disabled = false; alert(L.notSaved); });
+  });
   const btn = document.getElementById("refresh"); btn.hidden = false;
   btn.addEventListener("click", () => refresh(false));
   const p = document.getElementById("pick"), s = document.getElementById("settings");
