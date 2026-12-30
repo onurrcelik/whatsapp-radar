@@ -170,6 +170,34 @@ def is_number(name: str) -> bool:
     return sum(c.isdigit() for c in name) >= 7 and not any(c.isalpha() for c in name)
 
 
+LANGUAGES = ("tr", "en")
+
+# Added to every prompt when summaries are wanted in English; Turkish needs no note.
+ENGLISH_NOTE = ("\n\nIMPORTANT: write every free-text value of the JSON in English, whatever language the chat is in. "
+                "Keep the JSON keys and the fixed values (cevap_bekliyor, kapanmis, belirsiz, yuksek, orta, dusuk, evet, hayir) "
+                "exactly as given. Keep names as they are and address me as \"you\".")
+
+
+def language() -> str:
+    """The language of the page and of the summaries (settings.json "lang"): "tr" unless set to "en"."""
+    lang = _settings().get("lang")
+    return lang if lang in LANGUAGES else "tr"
+
+
+def set_language(lang: str) -> None:
+    if lang not in LANGUAGES:
+        raise ValueError(lang)
+    settings = _settings()
+    settings["lang"] = lang
+    path = settings_path()
+    path.write_text(json.dumps(settings, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    path.chmod(0o600)
+
+
+def language_note() -> str:
+    return ENGLISH_NOTE if language() == "en" else ""
+
+
 def my_name() -> str:
     """How I am called in group chats (settings.json "me"), '' if not set."""
     return str(_settings().get("me") or "")

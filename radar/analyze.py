@@ -8,6 +8,7 @@ per chat and last message, so a chat is sent again only when it has new messages
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 
+from . import chats as chatlist
 from . import llm
 
 MAX_MESSAGES = 40
@@ -157,18 +158,19 @@ def analyze_waiting(db, chats: list[tuple[str, str]], now: float, ask=None, bots
         key = llm.api_key()
         ask = lambda prompt: llm.chat(prompt, key)  # noqa: E731
     today = f"{datetime.fromtimestamp(now):%d.%m.%Y}"
+    tail = chatlist.language_note()
 
     def work(item):
         jid, name, last_id, text, group = item
         try:
             if group:
                 who = f"; adım {me}" if me else ""
-                answer = llm.parse_json(ask(GROUP_PROMPT.format(name=name, me=who, today=today, transcript=text)))
+                answer = llm.parse_json(ask(GROUP_PROMPT.format(name=name, me=who, today=today, transcript=text) + tail))
                 return jid, last_id, (int(answer.get("bana_soruldu") == "evet"), str(answer.get("kim") or "")[:80],
                                       str(answer.get("ne") or "")[:300], str(answer.get("konu") or "")[:120]), None
             note = BOT_NOTE if jid in bots else ""
             last = LAST_MINE if jid in mine else LAST_THEIRS
-            answer = llm.parse_json(ask(PROMPT.format(name=name, today=today, transcript=text, note=note, last=last)))
+            answer = llm.parse_json(ask(PROMPT.format(name=name, today=today, transcript=text, note=note, last=last) + tail))
             return jid, last_id, _clean(answer), None
         except llm.LLMError as err:
             return jid, last_id, None, str(err)

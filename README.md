@@ -13,8 +13,8 @@ Each item has a one-line summary, and you can tick it off or park it.
 
 The screenshot uses made-up people and messages.
 
-> The board's labels and the model's summaries are in Turkish. The prompts live in
-> `radar/analyze.py` and the page text in `radar/page.py` if you want another language.
+> The board and the model's summaries come in Turkish (the default) or English: choose under
+> Settings on the board. The command line speaks Turkish.
 
 ## How it works
 
@@ -86,6 +86,15 @@ python3 -m radar install
 ```
 
 After that, `python3 -m radar open` opens the board.
+
+**6. Optional: the board in its own window.** With the Xcode command line tools installed:
+
+```bash
+macapp/build.sh
+```
+
+This puts `WhatsApp Radar.app` in `~/Applications`. It only shows the page of the background
+service from step 5; it reads nothing itself and needs no permission of its own.
 
 ## Gmail and Calendar (optional)
 

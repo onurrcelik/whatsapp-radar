@@ -108,7 +108,7 @@ def collect(db, now: float) -> dict:
     weekly = db.execute("SELECT value FROM meta WHERE key = 'weekly'").fetchone()
     refreshed = db.execute("SELECT value FROM meta WHERE key = 'refreshed_at'").fetchone()
     return {"waiting": waiting, "mine": mine, "groups": groups, "quiet": quiet, "newest_ts": newest,
-            "excluded": excluded_count, "weekly": json.loads(weekly[0]) if weekly else [],
+            "lang": chatlist.language(), "excluded": excluded_count, "weekly": json.loads(weekly[0]) if weekly else [],
             "refreshed_at": float(refreshed[0]) if refreshed else newest}
 
 

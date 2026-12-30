@@ -27,8 +27,14 @@ def parse(blob) -> tuple[bool, int, bool]:
     return connected, seconds, bool(info.get(1))
 
 
-def describe(from_me: bool, connected: bool, seconds: int, video: bool) -> str:
+def describe(from_me: bool, connected: bool, seconds: int, video: bool, lang: str = "tr") -> str:
     """The line that stands for a call in a chat's transcript."""
+    if lang == "en":
+        kind = "video call" if video else "voice call"
+        if connected:
+            length = f", {max(round(seconds / 60), 1)} min" if seconds else ""
+            return f"[{kind}: {'I called' if from_me else 'they called'}, we spoke{length}]"
+        return f"[{kind}: I called, no answer]" if from_me else f"[missed {kind}: they called, I did not answer]"
     kind = "görüntülü arama" if video else "sesli arama"
     if connected:
         length = f", {max(round(seconds / 60), 1)} dk" if seconds else ""

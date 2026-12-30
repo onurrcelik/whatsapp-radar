@@ -10,6 +10,7 @@ import hashlib
 import re
 from datetime import datetime
 
+from . import chats as chatlist
 from . import google, llm
 from .followup import tokens
 
@@ -118,13 +119,14 @@ def check(db, people: list[dict], now: float, ask) -> int:
                     answer = llm.parse_json(ask(PROMPT.format(
                         name=p["name"], label=LABELS[kind], text=text, today=today,
                         since=f"{datetime.fromtimestamp(last):%d.%m.%Y}",
-                        candidates="\n".join(line for _, line in found))))
+                        candidates="\n".join(line for _, line in found)) + chatlist.language_note()))
                 except llm.LLMError:
                     continue
                 asked += 1
                 row = (key, int(answer.get("halledildi") == "evet"), str(answer.get("kanit") or "")[:160])
                 db.execute("INSERT OR REPLACE INTO evidence VALUES (?,?,?,?,?)", (p["jid"], kind, *row))
             if row[1]:
-                p.setdefault("auto", {})[kind] = row[2] or "e-posta ya da takvimde karşılığı var"
+                p.setdefault("auto", {})[kind] = row[2] or ("a matching mail or calendar entry" if chatlist.language() == "en"
+                                                       else "e-posta ya da takvimde karşılığı var")
     db.commit()
     return asked

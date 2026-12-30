@@ -400,6 +400,31 @@ class ServerTest(ReportFixture):
         self.assertEqual(self._get("settings")["name"], "Deniz")
 
 
+    def test_language_changes_the_page_and_asks_the_summaries_again(self):
+        import json, re, urllib.request
+        from radar import analyze, chats, report, store
+        self.assertEqual(self._get("settings")["lang"], "tr")
+        self.assertIn(["2 okunmamış", ""], self._groups()["Bob <b>"]["tags"])
+        self.assertEqual(self._post("settings", {"lang": "xx"}), 200)          # unknown: ignored
+        self.assertEqual(chats.language(), "tr")
+        self.assertEqual(self._post("settings", {"lang": "en"}), 200)
+        self.assertEqual((chats.language(), chats.my_name()), ("en", ""))
+        with __import__("contextlib").closing(store.connect()) as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM analysis").fetchone()[0], 0)
+        seen = []
+        def ask(prompt):
+            seen.append(prompt)
+            return '{"durum": "cevap_bekliyor", "konu": "x"}'
+        report.build(self.now, ask=ask)
+        self.assertTrue(seen and all(p.endswith(chats.ENGLISH_NOTE) for p in seen))
+        html = urllib.request.urlopen(self.url, timeout=10).read().decode()
+        payload = json.loads(re.search(r"const D = (.*);\n", html).group(1))
+        self.assertEqual(payload["lang"], "en")
+        bob = next(p for p in payload["people"] if p["name"] == "Bob <b>")
+        self.assertIn(["2 unread", ""], bob["tags"])
+        self.assertTrue(bob["age"].endswith("d"))
+
+
 class ExtrasTest(ReportFixture):
     """Promises, plans, groups and the weekly numbers."""
 

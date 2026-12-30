@@ -36,6 +36,8 @@ PLACEHOLDER = {
     46: "[anket]",
 }
 REAL = ",".join(str(t) for t in PLACEHOLDER)
+PLACEHOLDER_EN = {1: "[photo]", 2: "[video]", 3: "[voice message]", 4: "[contact card]", 5: "[location]",
+                  8: "[document]", 11: "[gif]", 15: "[sticker]", 46: "[poll]"}
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS chats (
@@ -142,9 +144,21 @@ def forget(jids) -> None:
         db.commit()
 
 
+def forget_answers() -> None:
+    """Summaries are kept in the language they were written in: another language means asking again."""
+    with closing(connect()) as db:
+        for table in ("analysis", "group_analysis", "evidence"):
+            try:
+                db.execute(f"DELETE FROM {table}")
+            except sqlite3.OperationalError:
+                pass
+        db.commit()
+
+
 def ingest() -> dict:
     """Copy chat stats, and message text of non-excluded chats, into our database."""
     excluded = chatlist.load_exclusions()  # raises until the user confirmed the list
+    lang = chatlist.language()
     kinds = ",".join(str(k) for k in chatlist.KIND)
 
     with snapshot() as wa, closing(connect()) as db:
@@ -245,7 +259,7 @@ def ingest() -> dict:
                     sender = names.get(chat_jid, "?")
                 # For media the caption lives in the media item's title.
                 body = (text or "").strip() if kind in (0, 7) else (title or text or "").strip()
-                label = PLACEHOLDER[kind]
+                label = PLACEHOLDER_EN.get(kind, "") if lang == "en" else PLACEHOLDER[kind]
                 full = f"{label} {body}".strip() if label else body
                 my_reaction, others = reactions.parse(receipt)
                 db.execute(
@@ -274,7 +288,7 @@ def ingest() -> dict:
                     "INSERT OR REPLACE INTO messages VALUES (?,?,?,?,?,?,?,?,?)",
                     (pk, allowed[session], ts + APPLE_EPOCH, from_me,
                      "Ben" if from_me else names.get(allowed[session], "?"), calls.CALL_TYPE,
-                     calls.describe(bool(from_me), connected, seconds, video), "", ""),
+                     calls.describe(bool(from_me), connected, seconds, video, lang), "", ""),
                 )
 
         # Weekly numbers of one-to-one chats: who and when only, no text.

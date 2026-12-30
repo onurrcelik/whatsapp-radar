@@ -13,12 +13,28 @@ from datetime import datetime
 PRIORITY = {"yuksek": 0, "orta": 1, "dusuk": 2}
 
 
-def age(seconds: float) -> str:
+# Every word the page takes from here; the page's own sentences are in its script.
+WORDS = {
+    "tr": {"min": " dk", "hour": " sa", "day": " gün", "promised": "söz verdin", "owed": "sana söz verildi",
+           "plan": "plan havada", "priority": "öncelikli", "by_hand": "elle kapattın", "bot": "otomatik hesap",
+           "followed": "sonrasında {} ile yazıştın", "called": "sonrasında aradın", "reacted": "{} tepki verdin",
+           "unread": "{} okunmamış", "often": "sık yazıştığın", "last_me": "son yazan sen", "last_them": "son yazan o",
+           "group": "grup", "asker": "soran: {}", "messages": "{} mesaj", "fresh": "Veri {} öncesine kadar güncel"},
+    "en": {"min": "m", "hour": "h", "day": "d", "promised": "you promised", "owed": "they promised you",
+           "plan": "plan left open", "priority": "priority", "by_hand": "closed by hand", "bot": "automated account",
+           "followed": "you wrote to {} afterwards", "called": "you called afterwards", "reacted": "you reacted {}",
+           "unread": "{} unread", "often": "you talk often", "last_me": "you wrote last", "last_them": "they wrote last",
+           "group": "group", "asker": "asked by {}", "messages": "{} messages", "fresh": "Data is current up to {} ago"},
+}
+
+
+def age(seconds: float, lang: str = "tr") -> str:
+    w = WORDS[lang]
     if seconds < 3600:
-        return f"{max(int(seconds // 60), 1)} dk"
+        return f"{max(int(seconds // 60), 1)}{w['min']}"
     if seconds < 86400:
-        return f"{int(seconds // 3600)} sa"
-    return f"{int(seconds // 86400)} gün"
+        return f"{int(seconds // 3600)}{w['hour']}"
+    return f"{int(seconds // 86400)}{w['day']}"
 
 
 def is_closed(w: dict) -> bool:
@@ -50,6 +66,9 @@ def _later(p: dict) -> bool:
 
 def people(data: dict) -> list[dict]:
     """Everyone on the page, each with the group they are listed under."""
+    lang = data.get("lang") if data.get("lang") in WORDS else "tr"
+    W = WORDS[lang]
+    age = lambda seconds: globals()["age"](seconds, lang)   # noqa: E731
     out = []
     for w in data["waiting"]:
         closed = is_closed(w)
@@ -69,34 +88,34 @@ def people(data: dict) -> list[dict]:
             group = "closed"
         tags = []
         if w.get("promise"):
-            tags.append(["söz verdin", ""])
+            tags.append([W["promised"], ""])
         if w.get("owed"):
-            tags.append(["sana söz verildi", ""])
+            tags.append([W["owed"], ""])
         if w.get("plan"):
-            tags.append(["plan havada", ""])
+            tags.append([W["plan"], ""])
         if group == "open" and w.get("priority") == "yuksek":
-            tags.append(["öncelikli", "alert"])
+            tags.append([W["priority"], "alert"])
         if w.get("resolved"):
-            tags.append(["elle kapattın", "ok"])
+            tags.append([W["by_hand"], "ok"])
         if w.get("bot"):
-            tags.append(["otomatik hesap", ""])
+            tags.append([W["bot"], ""])
         if w.get("followed_up"):
-            tags.append([f"sonrasında {w['followed_up']} ile yazıştın", "ok"])
+            tags.append([W["followed"].format(w["followed_up"]), "ok"])
         if w["called"]:
-            tags.append(["sonrasında aradın", ""])
+            tags.append([W["called"], ""])
         if w["reacted"]:
-            tags.append([f"{w['reacted']} tepki verdin", ""])
+            tags.append([W["reacted"].format(w["reacted"]), ""])
         if w["unread"]:
-            tags.append([f"{w['unread']} okunmamış", ""])
+            tags.append([W["unread"].format(w["unread"]), ""])
         if w["important"]:
-            tags.append(["sık yazıştığın", ""])
+            tags.append([W["often"], ""])
         out.append({
             "id": w.get("id", ""), "resolved": bool(w.get("resolved")),
             "group": group, "name": w["name"], "age": age(w["age"]), "sort": w["age"],
             "level": PRIORITY.get(w.get("priority"), 1),
             "tags": tags, "topic": w.get("topic") or "", "todo": w.get("todo") or "",
             "excluded": w["excluded"], "preview": w.get("preview") or [],
-            "sub": f"{w['messages']} mesaj", "promise": w.get("promise") or "", "plan": w.get("plan") or "",
+            "sub": W["messages"].format(w["messages"]), "promise": w.get("promise") or "", "plan": w.get("plan") or "",
             "owed": w.get("owed") or "",
             "old": w.get("old_done") or [], "items": w.get("items") or {}, "auto": w.get("auto") or {},
         })
@@ -104,46 +123,46 @@ def people(data: dict) -> list[dict]:
         out.append({
             "id": x.get("id", ""), "resolved": False, "group": "later", "name": x["name"], "age": age(x["age"]),
             "sort": x["age"], "level": 1, "tags": [], "topic": "", "todo": x.get("todo") or "",
-            "excluded": False, "preview": x.get("preview") or [], "sub": f"{x['messages']} mesaj",
+            "excluded": False, "preview": x.get("preview") or [], "sub": W["messages"].format(x["messages"]),
             "promise": x.get("promise") or "", "plan": x.get("plan") or "", "owed": x.get("owed") or "",
             "items": x.get("items") or {},
         })
     for m in data.get("mine", []):
-        tags = [["elle kapattın", "ok"]] if m.get("resolved") else []
-        tags += [[label, ""] for key, label in (("promise", "söz verdin"), ("plan", "plan havada"), ("owed", "sana söz verildi")) if m.get(key)]
+        tags = [[W["by_hand"], "ok"]] if m.get("resolved") else []
+        tags += [[label, ""] for key, label in (("promise", W["promised"]), ("plan", W["plan"]), ("owed", W["owed"])) if m.get(key)]
         out.append({
             "id": m.get("id", ""), "resolved": bool(m.get("resolved")),
             "group": "closed" if m.get("resolved") else "open" if _open(m, "promise", "plan")
                      else "owed" if _open(m, "owed")
                      else "later" if _later(m) else "closed",
             "old": m.get("old_done") or [], "items": m.get("items") or {}, "auto": m.get("auto") or {}, "name": m["name"], "age": age(m["age"]),
-            "sort": m["age"], "level": 1, "tags": tags + [["son yazan sen", ""]], "topic": m.get("topic") or "",
-            "todo": "", "excluded": False, "preview": m.get("preview") or [], "sub": f"{m['messages']} mesaj",
+            "sort": m["age"], "level": 1, "tags": tags + [[W["last_me"], ""]], "topic": m.get("topic") or "",
+            "todo": "", "excluded": False, "preview": m.get("preview") or [], "sub": W["messages"].format(m["messages"]),
             "promise": m.get("promise") or "", "plan": m.get("plan") or "", "owed": m.get("owed") or "",
         })
     for g in data.get("groups", []):
-        tags = [["grup", ""]] + ([["elle kapattın", "ok"]] if g.get("resolved") else [])
+        tags = [[W["group"], ""]] + ([[W["by_hand"], "ok"]] if g.get("resolved") else [])
         if g.get("who"):
-            tags.append([f"soran: {g['who']}", ""])
+            tags.append([W["asker"].format(g["who"]), ""])
         if g.get("unread"):
-            tags.append([f"{g['unread']} okunmamış", ""])
+            tags.append([W["unread"].format(g["unread"]), ""])
         out.append({
             "id": g.get("id", ""), "resolved": bool(g.get("resolved")),
             "group": "closed" if g.get("resolved") else "open" if _open(g, "what")
                      else "later" if _later(g) else "closed",
             "old": g.get("old_done") or [], "items": g.get("items") or {}, "auto": g.get("auto") or {}, "name": g["name"], "age": age(g["age"]),
             "sort": g["age"], "level": 1, "is_group": True, "tags": tags, "topic": g.get("topic") or "", "todo": g.get("what") or "",
-            "excluded": False, "preview": g.get("preview") or [], "sub": f"grup · {g['messages']} mesaj",
+            "excluded": False, "preview": g.get("preview") or [], "sub": W["group"] + " · " + W["messages"].format(g["messages"]),
         })
     for q in data["quiet"]:
         out.append({
             "group": "quiet", "name": q["name"], "age": age(q["age"]), "sort": -q["messages"],
-            "level": 1, "tags": [["son yazan sen" if q["last_from_me"] else "son yazan o", ""]],
+            "level": 1, "tags": [[W["last_me"] if q["last_from_me"] else W["last_them"], ""]],
             "topic": "", "todo": "", "excluded": q.get("excluded", False),
-            "preview": q.get("preview") or [], "sub": f"{q['messages']} mesaj",
+            "preview": q.get("preview") or [], "sub": W["messages"].format(q["messages"]),
         })
     # Things I ticked a while ago are done with: their line and tag go away.
-    gone = {"promise": "söz verdin", "plan": "plan havada", "owed": "sana söz verildi"}
+    gone = {"promise": W["promised"], "plan": W["plan"], "owed": W["owed"]}
     for p in out:
         for kind in p.pop("old", []):
             p[kind] = ""
@@ -156,11 +175,13 @@ def people(data: dict) -> list[dict]:
 def render(data: dict, now: float, live: bool = False) -> str:
     """The page. `live` (served by server.py) turns on the buttons that need a server."""
     lag = now - data["newest_ts"]
+    lang = data.get("lang") if data.get("lang") in WORDS else "tr"
     payload = {
+        "lang": lang, "w": {k: WORDS[lang][k] for k in ("by_hand", "group", "min", "hour", "day")},
         "people": people(data),
         "title": f"{datetime.fromtimestamp(now):%d.%m.%Y %H:%M}",
-        "fresh": f"Veri {age(lag)} öncesine kadar güncel",
-        "newest": age(lag),
+        "fresh": WORDS[lang]["fresh"].format(age(lag, lang)),
+        "newest": age(lag, lang),
         "stale": lag > 6 * 3600,
         "excluded": data["excluded"],
         "llm_error": data.get("llm_error") or "",
@@ -382,73 +403,146 @@ TEMPLATE = r"""<!doctype html>
 <header>
   <span class="when" id="when"></span>
   <div class="seg" id="views" role="tablist" aria-label="Görünüm">
-    <button role="tab" data-view="board" aria-selected="true">Pano</button>
-    <button role="tab" data-view="weekly" aria-selected="false">Haftalık</button>
+    <button role="tab" data-view="board" aria-selected="true" data-t="board">Pano</button>
+    <button role="tab" data-view="weekly" aria-selected="false" data-t="weekly">Haftalık</button>
   </div>
   <div class="tools">
     <div class="stats" id="stats"></div>
-    <button class="icon" id="pick" title="Okunmayacak sohbetler" aria-label="Okunmayacak sohbetler" hidden>
+    <button class="icon" id="pick" data-tt="neverRead" title="Okunmayacak sohbetler" aria-label="Okunmayacak sohbetler" hidden>
       <svg viewBox="0 0 24 24"><path d="M3 3l18 18"/><path d="M10.6 5.2A9.8 9.8 0 0 1 12 5c5 0 8.5 4.2 9.5 7-.4 1.1-1.2 2.4-2.3 3.6M6.5 6.6C4.4 8 3 10.2 2.5 12c1 2.8 4.5 7 9.5 7 1.6 0 3-.4 4.3-1.1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg></button>
-    <button class="icon" id="settings" title="Ayarlar" aria-label="Ayarlar" hidden>
+    <button class="icon" id="settings" data-tt="settings" title="Ayarlar" aria-label="Ayarlar" hidden>
       <svg viewBox="0 0 24 24"><path d="M4 7h8M18 7h2M4 17h2M12 17h8"/><circle cx="15" cy="7" r="2.5"/><circle cx="9" cy="17" r="2.5"/></svg></button>
     <button class="act" id="refresh" hidden>
-      <svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 6.3"/><path d="M20 4v7h-7"/></svg><span>Yenile</span></button>
+      <svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 6.3"/><path d="M20 4v7h-7"/></svg><span data-t="refresh">Yenile</span></button>
   </div>
 </header>
 <dialog id="picker" aria-labelledby="picker-title">
-  <div class="dlg-head"><h2 id="picker-title">Okunmayacak sohbetler</h2>
-    <p>Kapattığın sohbetin mesajları hiç okunmaz, saklanmaz ve modele gönderilmez. Açık olanların son mesajları özet için Gemma'ya gider.</p>
-    <button class="icon" data-close title="Kapat" aria-label="Kapat"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="dlg-head"><h2 id="picker-title" data-t="neverRead">Okunmayacak sohbetler</h2>
+    <p data-t="pickLead"></p>
+    <button class="icon" data-close data-tt="close" title="Kapat" aria-label="Kapat"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
   <div class="pickbar">
     <input class="field" id="pq" type="search" placeholder="Sohbet ara…" aria-label="Sohbet ara">
     <div class="seg" id="ptabs" style="--n:3" role="tablist" aria-label="Tür">
-      <button role="tab" data-tab="people" aria-selected="true">Kişiler</button>
-      <button role="tab" data-tab="groups" aria-selected="false">Gruplar</button>
-      <button role="tab" data-tab="off" aria-selected="false">Okunmayanlar</button>
+      <button role="tab" data-tab="people" aria-selected="true" data-t="people">Kişiler</button>
+      <button role="tab" data-tab="groups" aria-selected="false" data-t="groups">Gruplar</button>
+      <button role="tab" data-tab="off" aria-selected="false" data-t="offTab">Okunmayanlar</button>
     </div>
   </div>
   <div class="plist" id="plist"></div>
   <div class="dlg-foot"><span class="sum" id="psum"></span>
-    <button class="act" data-close>Vazgeç</button><button class="act main" id="psave" disabled>Kaydet</button></div>
+    <button class="act" data-close data-t="cancel">Vazgeç</button><button class="act main" id="psave" data-t="save" disabled>Kaydet</button></div>
 </dialog>
 <dialog id="prefs" aria-labelledby="prefs-title">
-  <div class="dlg-head"><h2 id="prefs-title">Ayarlar</h2>
-    <button class="icon" data-close title="Kapat" aria-label="Kapat"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="dlg-head"><h2 id="prefs-title" data-t="settings">Ayarlar</h2>
+    <button class="icon" data-close data-tt="close" title="Kapat" aria-label="Kapat"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
   <div class="dlg-body" id="prefs-body"></div>
 </dialog>
-<div id="banner" hidden><span>Google izninin süresi doldu: gönderdiğin mailler ve takvimin şu an dikkate alınmıyor.</span>
-  <button class="act" id="google">Google iznini yenile</button></div>
+<div id="banner" hidden><span data-t="banner"></span>
+  <button class="act" id="google" data-t="renew">Google iznini yenile</button></div>
 <main id="weekly" hidden></main>
 <main id="board">
   <section>
-    <div class="head"><h2>Cevap bekleyenler</h2><span class="count" id="n-open"></span></div>
+    <div class="head"><h2 data-t="hOpen">Cevap bekleyenler</h2><span class="count" id="n-open"></span></div>
     <div class="list" id="open"></div>
   </section>
   <section id="detail"></section>
   <div class="stack">
     <section>
-      <button class="head" id="fold" aria-expanded="false" aria-controls="other"><h2>Sessiz</h2><span class="count" id="n-quiet"></span></button>
+      <button class="head" id="fold" aria-expanded="false" aria-controls="other"><h2 data-t="hQuiet">Sessiz</h2><span class="count" id="n-quiet"></span></button>
       <div class="list two" id="other"></div>
     </section>
     <section>
-      <div class="head"><h2>Döneceklerim</h2><span class="count" id="n-later"></span></div>
+      <div class="head"><h2 data-t="hLater">Döneceklerim</h2><span class="count" id="n-later"></span></div>
       <div class="list" id="later"></div>
     </section>
     <section>
-      <div class="head"><h2>Bana dönecekler</h2><span class="count" id="n-owed"></span></div>
+      <div class="head"><h2 data-t="hOwed">Bana dönecekler</h2><span class="count" id="n-owed"></span></div>
       <div class="list" id="owed"></div>
     </section>
   </div>
 </main>
 <script>
 const D = __DATA__;
+const T = {
+  tr: {
+    board: "Pano", weekly: "Haftalık", neverRead: "Okunmayacak sohbetler", settings: "Ayarlar", refresh: "Yenile",
+    refreshing: "Yenileniyor…", refreshFailed: "Yenilenemedi: ", refreshFailedShort: " · yenilenemedi",
+    hOpen: "Cevap bekleyenler", hQuiet: "Sessiz", hLater: "Döneceklerim", hOwed: "Bana dönecekler",
+    banner: "Google izninin süresi doldu: gönderdiğin mailler ve takvimin şu an dikkate alınmıyor.", renew: "Google iznini yenile",
+    pickLead: "Kapattığın sohbetin mesajları hiç okunmaz, saklanmaz ve modele gönderilmez. Açık olanların son mesajları özet için Gemma'ya gider.",
+    search: "Sohbet ara…", people: "Kişiler", groups: "Gruplar", offTab: "Okunmayanlar", cancel: "Vazgeç", save: "Kaydet", close: "Kapat",
+    newest: a => "Son mesaj " + a + " önce", noGemma: "Gemma'ya ulaşılamadı", noGoogle: "Google'a ulaşılamadı",
+    notSaved: "Kaydedilemedi.", noServer: "Sunucuya ulaşılamadı. Sayfayı yeniden aç.",
+    items: { todo: "Senden beklenen", promise: "Verdiğin söz", plan: "Havada kalan plan", owed: "Sana verilen söz" },
+    laterEmpty: "Bir maddede \"Döneceğim\" dediğinde burada durur.", owedEmpty: "Sana söz verip dönmeyen kimse yok.",
+    done: "Hallettim", later: "Döneceğim", undo: "Geri al", laterState: "· döneceğim", quietEmpty: "Sessizleşen kimse yok.",
+    lastTalk: a => "son yazışma " + a + " önce", lastMove: a => "son hareket " + a + " önce", topic: "Konu",
+    proof: "Mail / takvimde bulundu: ", excludedHint: "Bu sohbet hariç listende; içeriği okunmuyor.", noMessages: "Gösterilecek mesaj yok.",
+    openEmpty: "Cevap bekleyen kimse yok. 🎉", nothing: "Bugün gösterilecek bir şey yok.", noWeekly: "Henüz haftalık veri yok.",
+    cards: { people: "Yazdığın kişi", new: "Yeni kişi", sent: "Gönderdiğin mesaj", recv: "Aldığın mesaj", reply: "Ortanca cevap süren" },
+    weekOf: w => w + " haftası", lastFull: " (son tamamlanan)", running: " (sürüyor)", howToRead: "Okuma notu",
+    note: (n, avg, reply, avgReply) => ["Son tamamlanan haftada ", [n + " kişiye"], " yazdın; önceki dört haftanın ortalaması ", [avg],
+      ". Ortanca cevap süren ", [reply], avgReply ? ", dört haftalık ortalama " + avgReply + "." : "."],
+    noteMore: "Yalnızca birebir sohbetler sayılır; hariç listendekiler de dahildir (içerik değil, sayı ve saat). Haftalar pazartesi başlar. " +
+      "Cevap süresi: karşı tarafın ilk mesajından senin sonraki mesajına kadar geçen süre. Açık renkli sütun süren hafta.",
+    atGoogle: "Google'da izin ver…", noStart: "Başlatılamadı: ",
+    sum: (off, on) => off + " okunmuyor · " + on + " okunabilir", isOff: "Okunmaz", isOn: "Okunabilir",
+    meta: (n, last, old) => n + " mesaj · son " + last + (old ? " · arşivli" : ""), noMatch: "Eşleşen sohbet yok.",
+    readingChats: "Sohbetler okunuyor…", noChats: "Sohbet listesi okunamadı. ", saving: "Kaydediliyor…", retry: "Kaydedilemedi. Tekrar dene.",
+    loading: "Yükleniyor…", yourName: "Adın", saved: "Kaydedildi", failed: "Olmadı", choose: "Sohbetleri seç", who: "Özetleri kim yazıyor",
+    keyOk: " · anahtar Anahtar Zinciri'nde", keyMissing: " · anahtar bulunamadı", nameWhy: "Gruplarda sana sorulan soruları bulmak için kullanılır.",
+    offCount: n => n + " sohbetin mesajları hiç okunmuyor.", mail: "Gmail ve Takvim", renewShort: "İzni yenile",
+    mailExpired: "İznin süresi doldu; mailler ve takvim şu an dikkate alınmıyor.", mailOn: "Bağlı, yalnızca okuma izniyle.",
+    mailOff: "Bağlı değil. Kurulum adımları README'de.", auto: "Otomatik yenileme", autoWhen: h => "Her sabah " + h + ":00'da ve panoyu açtığında.",
+    noSettings: "Ayarlar okunamadı.", language: "Dil", languageWhy: "Değiştirince bütün özetler yeniden yazılır; son mesajlar bir kez daha gönderilir.",
+    locale: "tr-TR",
+  },
+  en: {
+    board: "Board", weekly: "Weekly", neverRead: "Chats that are never read", settings: "Settings", refresh: "Refresh",
+    refreshing: "Refreshing…", refreshFailed: "Refresh failed: ", refreshFailedShort: " · refresh failed",
+    hOpen: "Needs you", hQuiet: "Gone quiet", hLater: "Later", hOwed: "They owe you",
+    banner: "The Google permission has run out: your sent mail and calendar are not looked at right now.", renew: "Renew Google permission",
+    pickLead: "Messages of a chat you switch off are never read, stored or sent to the model. Recent messages of the others go to Gemma for the summaries.",
+    search: "Search chats…", people: "People", groups: "Groups", offTab: "Never read", cancel: "Cancel", save: "Save", close: "Close",
+    newest: a => "Newest message " + a + " ago", noGemma: "Gemma could not be reached", noGoogle: "Google could not be reached",
+    notSaved: "That could not be saved.", noServer: "The server is not answering. Open the page again.",
+    items: { todo: "For you to do", promise: "You promised", plan: "Plan left open", owed: "They promised you" },
+    laterEmpty: "Things you put off land here.", owedEmpty: "Nobody owes you anything.",
+    done: "Done", later: "Later", undo: "Undo", laterState: "· later", quietEmpty: "Nobody has gone quiet.",
+    lastTalk: a => "last exchange " + a + " ago", lastMove: a => "last activity " + a + " ago", topic: "Topic",
+    proof: "Found in mail or calendar: ", excludedHint: "This chat is on your never-read list; its content is not read.", noMessages: "No messages to show.",
+    openEmpty: "Nobody is waiting on you. 🎉", nothing: "Nothing to show today.", noWeekly: "No weekly numbers yet.",
+    cards: { people: "People you wrote to", new: "New people", sent: "Messages sent", recv: "Messages received", reply: "Your median reply time" },
+    weekOf: w => "Week of " + w, lastFull: " (last full week)", running: " (in progress)", howToRead: "How to read this",
+    note: (n, avg, reply, avgReply) => ["In the last full week you wrote to ", [n + (n === 1 ? " person" : " people")], "; the four weeks before average ", [avg],
+      ". Your median reply time was ", [reply], avgReply ? ", against a four-week average of " + avgReply + "." : "."],
+    noteMore: "Only one-to-one chats are counted, never-read ones included (numbers and times, not content). Weeks start on Monday. " +
+      "Reply time runs from their first message to your next one. The lighter column is the week in progress.",
+    atGoogle: "Allow it at Google…", noStart: "Could not start: ",
+    sum: (off, on) => off + " never read · " + on + " can be read", isOff: "Never read", isOn: "Can be read",
+    meta: (n, last, old) => n + " messages · last " + last + (old ? " · archived" : ""), noMatch: "No chat matches.",
+    readingChats: "Reading the chat list…", noChats: "The chat list could not be read. ", saving: "Saving…", retry: "That could not be saved. Try again.",
+    loading: "Loading…", yourName: "Your name", saved: "Saved", failed: "Failed", choose: "Choose chats", who: "Who writes the summaries",
+    keyOk: " · key in the Keychain", keyMissing: " · no key found", nameWhy: "Used to spot questions asked to you in groups.",
+    offCount: n => n === 1 ? "1 chat is never read." : n + " chats are never read.", mail: "Gmail and Calendar", renewShort: "Renew permission",
+    mailExpired: "The permission has run out; mail and calendar are not looked at right now.", mailOn: "Connected, read-only.",
+    mailOff: "Not connected. The README has the setup steps.", auto: "Automatic refresh", autoWhen: h => "Every morning at " + h + ":00 and whenever you open the board.",
+    noSettings: "Settings could not be read.", language: "Language", languageWhy: "Changing it writes every summary again, so recent messages are sent once more.",
+    locale: "en-GB",
+  },
+};
+const L = T[D.lang] || T.tr;
+document.documentElement.lang = D.lang;
+document.querySelectorAll("[data-t]").forEach(n => { n.textContent = L[n.dataset.t]; });
+document.querySelectorAll("[data-tt]").forEach(n => { n.title = L[n.dataset.tt]; n.setAttribute("aria-label", L[n.dataset.tt]); });
+document.getElementById("pq").placeholder = L.search; document.getElementById("pq").setAttribute("aria-label", L.search);
 const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls;
                                  if (text != null) n.textContent = text; return n; };
 const by = g => D.people.filter(p => p.group === g);
 const WIDE = { open: 1 };   // rows that carry a second line
 let current = null, pinned = false;
 
-document.getElementById("when").textContent = "Son mesaj " + D.newest + " önce";
+document.getElementById("when").textContent = L.newest(D.newest);
 document.getElementById("when").title = D.title + " · " + D.fresh;
 // The entrance plays when the page is opened, not when it redraws itself after a tick.
 const INTRO = !sessionStorage.getItem("radar-sel");
@@ -469,33 +563,33 @@ if (D.stale) document.getElementById("when").classList.add("stale");
 function drawStats() {
   const stats = document.getElementById("stats"); stats.replaceChildren();
   // Only problems are shown here; the counts are on the lists themselves.
-  if (D.llm_error) stats.prepend(el("div", "stat alert", "Gemma'ya ulaşılamadı"));
-  if (D.google_error && !D.google_expired) { const g = el("div", "stat alert", "Google'a ulaşılamadı"); g.title = D.google_error; stats.prepend(g); }
+  if (D.llm_error) stats.prepend(el("div", "stat alert", L.noGemma));
+  if (D.google_error && !D.google_expired) { const g = el("div", "stat alert", L.noGoogle); g.title = D.google_error; stats.prepend(g); }
 }
 const send = (action, body) => fetch(action, { method: "POST",
     headers: { "Content-Type": "application/json", "X-Radar": "1" }, body: JSON.stringify(body || {}) });
 // Mark a chat handled by hand (or undo): it moves between the lists at once.
 function resolve(p, on) {
   send("resolve", { id: p.id, on }).then(r => {
-    if (!r.ok) { alert("Kaydedilemedi."); return; }
+    if (!r.ok) { alert(L.notSaved); return; }
     p.resolved = on;
-    if (on) { p.was = p.group; p.group = "closed"; p.tags = [["elle kapattın", "ok"], ...p.tags]; }
-    else { p.group = p.was || (p.excluded ? "hidden" : "open"); p.was = null; p.tags = p.tags.filter(t => t[0] !== "elle kapattın"); }
+    if (on) { p.was = p.group; p.group = "closed"; p.tags = [[D.w.by_hand, "ok"], ...p.tags]; }
+    else { p.group = p.was || (p.excluded ? "hidden" : "open"); p.was = null; p.tags = p.tags.filter(t => t[0] !== D.w.by_hand); }
     // Closed chats are not listed anywhere, so the one just closed stays in view
     // with its "Geri al" button until something else is picked.
     pinned = false; drawAll(); show(p);
-  }).catch(() => alert("Sunucuya ulaşılamadı. Sayfayı yeniden aç."));
+  }).catch(() => alert(L.noServer));
 }
 const canResolve = p => D.live && p.id && ["open", "hidden", "later", "owed"].includes(p.group);
 // One thing inside a chat: done, "I will get back to it", or back to unmarked.
 // The page is drawn again from the server, keeping who was selected.
 function setItem(p, kind, status, text) {
   send("item", { id: p.id, kind, status, text }).then(r => {
-    if (!r.ok) { alert("Kaydedilemedi."); return; }
+    if (!r.ok) { alert(L.notSaved); return; }
     sessionStorage.setItem("radar-sel", p.id); location.reload();
-  }).catch(() => alert("Sunucuya ulaşılamadı. Sayfayı yeniden aç."));
+  }).catch(() => alert(L.noServer));
 }
-const ITEMS = [["todo", "Senden beklenen"], ["promise", "Verdiğin söz"], ["plan", "Havada kalan plan"], ["owed", "Sana verilen söz"]];
+const ITEMS = ["todo", "promise", "plan", "owed"].map(kind => [kind, L.items[kind]]);
 // The two fixed lists on the right: one row per thing, whatever list its chat is in.
 function drawThings(id, wanted, emptyText) {
   const rows = [];
@@ -513,9 +607,9 @@ function drawThings(id, wanted, emptyText) {
   document.getElementById(id).replaceChildren(...(rows.length ? rows : [el("div", "empty", emptyText)]));
 }
 function drawLater() {
-  drawThings("later", (kind, mark) => mark === "later", "Bir maddede \"Döneceğim\" dediğinde burada durur.");
+  drawThings("later", (kind, mark) => mark === "later", L.laterEmpty);
   // What others said they would do and have not done; ticked ones leave the list.
-  drawThings("owed", (kind, mark, p) => kind === "owed" && !mark && !p.resolved, "Sana söz verip dönmeyen kimse yok.");
+  drawThings("owed", (kind, mark, p) => kind === "owed" && !mark && !p.resolved, L.owedEmpty);
 }
 
 function row(p) {
@@ -524,14 +618,14 @@ function row(p) {
   if (WIDE[p.group]) {
     r.classList.add("tall");
     const who = el("span", "who"), name = el("span", "name", p.name);
-    if (p.is_group) name.prepend(el("span", "pill", "grup"));   // in front, so a long name cannot push it out
+    if (p.is_group) name.prepend(el("span", "pill", D.w.group));   // in front, so a long name cannot push it out
     who.append(name);
     who.append(el("span", "line", p.todo || p.promise || p.owed || p.plan || p.topic || ""));
     r.append(who);
   } else r.append(el("span", "name", p.name));
   r.append(el("span", "age", p.age));
   if (canResolve(p)) {
-    const t = el("button", "tick", "✓"); t.title = "Hallettim";
+    const t = el("button", "tick", "✓"); t.title = L.done;
     t.addEventListener("click", e => { e.stopPropagation(); resolve(p, true); });
     r.append(t);
   }
@@ -547,7 +641,7 @@ function fill(node, list, emptyText) {
 function drawTabs() {   // the quiet list, top of the right column
   const quiet = by("quiet");
   count(document.getElementById("n-quiet"), quiet.length);
-  fill(document.getElementById("other"), quiet, "Sessizleşen kimse yok.");
+  fill(document.getElementById("other"), quiet, L.quietEmpty);
 }
 // The quiet list stays folded until I ask for it; the choice survives a refresh of the page.
 function fold(open) {
@@ -569,36 +663,36 @@ function show(p) {
   const head = el("div", "dhead");
   head.append(el("div", "dname", p.name));
   if (canResolve(p) || (D.live && p.resolved)) {
-    const b = el("button", "act" + (p.resolved ? "" : " main"), p.resolved ? "Geri al" : "✓ Hallettim");
+    const b = el("button", "act" + (p.resolved ? "" : " main"), p.resolved ? L.undo : "✓ " + L.done);
     b.addEventListener("click", () => resolve(p, !p.resolved));
     head.append(b);
   }
-  head.append(el("div", "dsub", p.sub + " · " + (p.group === "quiet" ? "son yazışma " : "son hareket ") + p.age + " önce"));
+  head.append(el("div", "dsub", p.sub + " · " + (p.group === "quiet" ? L.lastTalk(p.age) : L.lastMove(p.age))));
   if (p.tags.length) { const t = el("div", "tags"); p.tags.forEach(([x, c]) => t.append(el("span", "tag " + c, x))); head.append(t); }
   d.append(head);
   if (p.topic || p.todo || p.promise || p.plan || p.owed) {
     const b = el("div", "brief");
-    if (p.topic) b.append(el("div", "k", "Konu"), el("div", "v", p.topic));
+    if (p.topic) b.append(el("div", "k", L.topic), el("div", "v", p.topic));
     ITEMS.forEach(([kind, label]) => {
       const text = p[kind]; if (!text) return;
       const mine = (p.items || {})[kind] || "", proof = (p.auto || {})[kind] || "";
       const state = mine === "open" ? "" : mine || (proof ? "done" : "");
-      const k = el("div", "k", label + " "); if (state === "later") k.append(el("span", "state", "· döneceğim"));
+      const k = el("div", "k", label + " "); if (state === "later") k.append(el("span", "state", L.laterState));
       const line = el("div", "item" + (state === "done" ? " done" : "")); line.append(el("div", "v todo", text));
       if (D.live && p.id && !p.excluded) {
         const btn = (label, cls, status) => { const x = el("button", "mini " + cls, label);
           x.addEventListener("click", () => setItem(p, kind, status, text)); line.append(x); };
-        if (state !== "done") btn("✓ Hallettim", "ok", "done");
-        if (!state) btn("↩ Döneceğim", "", "later");
-        if (state) btn("Geri al", "", proof && !mine ? "open" : "");
+        if (state !== "done") btn("✓ " + L.done, "ok", "done");
+        if (!state) btn("↩ " + L.later, "", "later");
+        if (state) btn(L.undo, "", proof && !mine ? "open" : "");
       }
       b.append(k, line);
-      if (proof && state === "done" && !mine) b.append(el("div", "proof", "Mail / takvimde bulundu: " + proof));
+      if (proof && state === "done" && !mine) b.append(el("div", "proof", L.proof + proof));
     });
     d.append(b);
   }
-  if (p.excluded) { d.append(el("div", "hint", "Bu sohbet hariç listende; içeriği okunmuyor.")); return; }
-  if (!p.preview.length) { d.append(el("div", "hint", "Gösterilecek mesaj yok.")); return; }
+  if (p.excluded) { d.append(el("div", "hint", L.excludedHint)); return; }
+  if (!p.preview.length) { d.append(el("div", "hint", L.noMessages)); return; }
   const chat = el("div", "chat"); let day = "";
   p.preview.forEach(m => {
     if (m.d !== day) { day = m.d; chat.append(el("div", "day", m.d)); }
@@ -612,43 +706,41 @@ function show(p) {
   d.append(chat); chat.scrollTop = chat.scrollHeight;
 }
 function drawAll() {
-  fill(document.getElementById("open"), by("open"), "Cevap bekleyen kimse yok. 🎉");
+  fill(document.getElementById("open"), by("open"), L.openEmpty);
   count(document.getElementById("n-open"), by("open").length);
   drawTabs(); drawStats(); drawLater(); mark();
 }
 drawAll();
 // Weekly view: one small chart per number, the running week drawn lighter.
-const minutes = m => m == null ? "–" : m < 60 ? m + " dk" : m < 1440 ? (m / 60).toFixed(1).replace(".", ",") + " sa" : Math.round(m / 1440) + " gün";
+const minutes = m => m == null ? "–" : m < 60 ? m + D.w.min : m < 1440 ? (m / 60).toLocaleString(L.locale, { maximumFractionDigits: 1 }) + D.w.hour : Math.round(m / 1440) + D.w.day;
 function drawWeekly() {
   const root = document.getElementById("weekly"); root.replaceChildren();
-  const W = D.weekly; if (!W.length) { root.append(el("div", "hint", "Henüz haftalık veri yok.")); return; }
+  const W = D.weekly; if (!W.length) { root.append(el("div", "hint", L.noWeekly)); return; }
   const done = W.slice(0, -1), last4 = done.slice(-4);
   const avg = key => { const v = last4.map(w => w[key]).filter(x => x != null); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
-  [["people", "Yazdığın kişi", String], ["new", "Yeni kişi", String], ["sent", "Gönderdiğin mesaj", String],
-   ["recv", "Aldığın mesaj", String], ["reply", "Ortanca cevap süren", minutes]].forEach(([key, title, fmt]) => {
+  ["people", "new", "sent", "recv", "reply"].forEach(key => {
+    const title = L.cards[key], fmt = key === "reply" ? minutes : String;
     const card = el("section", "card"); card.append(el("h3", "", title));
     const big = el("div", "big"), cap = el("div", "cap"); card.append(big, cap);
-    const rest = () => { const w = done[done.length - 1] || W[W.length - 1]; big.textContent = fmt(w[key]); cap.textContent = w.w + " haftası (son tamamlanan)"; };
+    const rest = () => { const w = done[done.length - 1] || W[W.length - 1]; big.textContent = fmt(w[key]); cap.textContent = L.weekOf(w.w) + L.lastFull; };
     const max = Math.max(1, ...W.map(w => w[key] || 0));
     const bars = el("div", "bars"), axis = el("div", "axis");
     W.forEach((w, i) => {
       const bar = el("div", "bar" + (i === W.length - 1 ? " now" : "")), fill = el("i");
       fill.style.height = (100 * (w[key] || 0) / max) + "%"; bar.append(fill);
-      bar.addEventListener("mouseenter", () => { big.textContent = fmt(w[key]); cap.textContent = w.w + " haftası" + (i === W.length - 1 ? " (sürüyor)" : ""); });
+      bar.addEventListener("mouseenter", () => { big.textContent = fmt(w[key]); cap.textContent = L.weekOf(w.w) + (i === W.length - 1 ? L.running : ""); });
       bars.append(bar); axis.append(el("span", "", i % 2 ? "" : w.w));
     });
     bars.addEventListener("mouseleave", rest); rest();
     card.append(bars, axis); root.append(card);
   });
-  const note = el("section", "card notes"); note.append(el("h3", "", "Okuma notu"));
+  const note = el("section", "card notes"); note.append(el("h3", "", L.howToRead));
   const p = el("p"), a = avg("people"), r = avg("reply"), lastDone = done[done.length - 1];
   if (lastDone && a != null) {
-    p.append("Son tamamlanan haftada ", el("b", "", lastDone.people + " kişiye"), " yazdın; önceki dört haftanın ortalaması ",
-             el("b", "", String(Math.round(a))), ". Ortanca cevap süren ", el("b", "", minutes(lastDone.reply)),
-             r != null ? ", dört haftalık ortalama " + minutes(Math.round(r)) + "." : ".");
+    p.append(...L.note(lastDone.people, String(Math.round(a)), minutes(lastDone.reply), r != null ? minutes(Math.round(r)) : "")
+                 .map(part => Array.isArray(part) ? el("b", "", part[0]) : part));
   }
-  note.append(p, el("p", "", "Yalnızca birebir sohbetler sayılır; hariç listendekiler de dahildir (içerik değil, sayı ve saat). " +
-    "Haftalar pazartesi başlar. Cevap süresi: karşı tarafın ilk mesajından senin sonraki mesajına kadar geçen süre. Açık renkli sütun süren hafta."));
+  note.append(p, el("p", "", L.noteMore));
   root.append(note);
 }
 drawWeekly();
@@ -663,10 +755,10 @@ views.addEventListener("click", e => {
 function renewGoogle(g) {
   const tab = window.open("about:blank");            // opened in the click, so it is not blocked
   send("google-login").then(r => r.ok ? r.json() : r.text().then(t => { throw new Error(t); })).then(j => {
-    tab.location = j.url; g.disabled = true; g.textContent = "Google'da izin ver…";
+    tab.location = j.url; g.disabled = true; g.textContent = L.atGoogle;
     const poll = setInterval(() => send("google-state").then(r => r.json()).then(s => {
       if (!s.expired) { clearInterval(poll); location.reload(); } }).catch(() => {}), 3000);
-  }).catch(e => { tab.close(); alert("Başlatılamadı: " + e.message); });
+  }).catch(e => { tab.close(); alert(L.noStart + e.message); });
 }
 if (D.live && D.google_expired) {
   document.getElementById("banner").hidden = false;
@@ -675,19 +767,19 @@ if (D.live && D.google_expired) {
 }
 function refresh(quiet) {
   const btn = document.getElementById("refresh"), label = btn.querySelector("span");
-  btn.disabled = true; btn.classList.add("busy"); label.textContent = "Yenileniyor…";
+  btn.disabled = true; btn.classList.add("busy"); label.textContent = L.refreshing;
   send("refresh").then(r => r.ok ? location.reload() : r.text().then(t => { throw new Error(t); }))
-    .catch(e => { btn.disabled = false; btn.classList.remove("busy"); label.textContent = "Yenile";
-                  if (!quiet) alert("Yenilenemedi: " + e.message);
-                  else document.getElementById("when").textContent += " · yenilenemedi"; });
+    .catch(e => { btn.disabled = false; btn.classList.remove("busy"); label.textContent = L.refresh;
+                  if (!quiet) alert(L.refreshFailed + e.message);
+                  else document.getElementById("when").textContent += L.refreshFailedShort; });
 }
 // The "never read" list, chosen on the page. Nothing is saved until "Kaydet".
 const PICK = { rows: [], tab: "people", q: "", dirty: false };
 const plain = s => s.toLocaleLowerCase("tr-TR").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ı/g, "i");
-const nf = new Intl.NumberFormat("tr-TR");
+const nf = new Intl.NumberFormat(L.locale);
 function pickSummary() {
   const off = PICK.rows.filter(c => c.off).length;
-  document.getElementById("psum").textContent = off + " okunmuyor · " + (PICK.rows.length - off) + " okunabilir";
+  document.getElementById("psum").textContent = L.sum(off, PICK.rows.length - off);
   document.getElementById("psave").disabled = !PICK.dirty;
 }
 function drawPicker() {
@@ -696,15 +788,15 @@ function drawPicker() {
   list.replaceChildren(...(shown.length ? shown.map(c => {
     const r = el("div", "prow" + (c.off ? " off" : "")); r.tabIndex = 0;
     r.setAttribute("role", "switch"); r.setAttribute("aria-checked", String(!c.off));
-    const who = el("span", "who"), st = el("span", "st", c.off ? "Okunmaz" : "Okunabilir");
-    who.append(el("span", "name", c.name), el("span", "meta", nf.format(c.messages) + " mesaj · son " + c.last + (c.archived ? " · arşivli" : "")));
+    const who = el("span", "who"), st = el("span", "st", c.off ? L.isOff : L.isOn);
+    who.append(el("span", "name", c.name), el("span", "meta", L.meta(nf.format(c.messages), c.last, c.archived)));
     r.append(who, st, el("span", "sw"));
     const toggle = () => { c.off = !c.off; PICK.dirty = true; r.classList.toggle("off", c.off);
-                           r.setAttribute("aria-checked", String(!c.off)); st.textContent = c.off ? "Okunmaz" : "Okunabilir"; pickSummary(); };
+                           r.setAttribute("aria-checked", String(!c.off)); st.textContent = c.off ? L.isOff : L.isOn; pickSummary(); };
     r.addEventListener("click", toggle);
     r.addEventListener("keydown", e => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); toggle(); } });
     return r;
-  }) : [el("div", "empty", PICK.rows.length ? "Eşleşen sohbet yok." : "Sohbetler okunuyor…")]));
+  }) : [el("div", "empty", PICK.rows.length ? L.noMatch : L.readingChats)]));
   list.scrollTop = 0; pickSummary();
 }
 function openPicker() {
@@ -712,7 +804,7 @@ function openPicker() {
   drawPicker(); document.getElementById("picker").showModal();
   fetch("chats").then(r => r.ok ? r.json() : r.text().then(t => { throw new Error(t); })).then(rows => {
     rows.forEach(c => c.key = plain(c.name)); PICK.rows = rows; drawPicker();
-  }).catch(e => document.getElementById("plist").replaceChildren(el("div", "empty", "Sohbet listesi okunamadı. " + (e.message || ""))));
+  }).catch(e => document.getElementById("plist").replaceChildren(el("div", "empty", L.noChats + (e.message || ""))));
 }
 document.getElementById("pq").addEventListener("input", e => { PICK.q = e.target.value; drawPicker(); });
 document.getElementById("ptabs").addEventListener("click", e => {
@@ -720,38 +812,50 @@ document.getElementById("ptabs").addEventListener("click", e => {
   pick(document.getElementById("ptabs"), b); PICK.tab = b.dataset.tab; drawPicker();
 });
 document.getElementById("psave").addEventListener("click", e => {
-  e.target.disabled = true; e.target.textContent = "Kaydediliyor…";
+  e.target.disabled = true; e.target.textContent = L.saving;
   send("chats", { off: PICK.rows.filter(c => c.off).map(c => c.id) }).then(r => { if (!r.ok) throw new Error(); })
     .then(() => { document.getElementById("picker").close(); refresh(false); })   // read again with the new list
-    .catch(() => { e.target.disabled = false; e.target.textContent = "Kaydet"; alert("Kaydedilemedi. Tekrar dene."); });
+    .catch(() => { e.target.disabled = false; e.target.textContent = L.save; alert(L.retry); });
 });
 function openPrefs() {
-  const body = document.getElementById("prefs-body"); body.replaceChildren(el("div", "empty", "Yükleniyor…"));
+  const body = document.getElementById("prefs-body"); body.replaceChildren(el("div", "empty", L.loading));
   document.getElementById("prefs").showModal();
   fetch("settings").then(r => r.ok ? r.json() : Promise.reject()).then(S => {
     const line = (title, text, ...right) => { const s = el("div", "set"), w = el("div", "what");
       w.append(el("b", "", title), text instanceof Node ? text : el("span", "", text)); s.append(w, ...right); return s; };
     const state = (cls, text) => { const s = el("span"); s.append(el("i", "led " + cls), text); return s; };
-    const name = el("input", "field"); name.value = S.name; name.placeholder = "Adın"; name.maxLength = 60; name.style.width = "150px";
-    const save = el("button", "act", "Kaydet");
-    save.addEventListener("click", () => send("settings", { name: name.value }).then(r => { save.textContent = r.ok ? "Kaydedildi" : "Olmadı"; })
-      .catch(() => { save.textContent = "Olmadı"; }));
-    name.addEventListener("input", () => { save.textContent = "Kaydet"; });
-    const choose = el("button", "act", "Sohbetleri seç");
+    const name = el("input", "field"); name.value = S.name; name.placeholder = L.yourName; name.maxLength = 60; name.style.width = "150px";
+    const save = el("button", "act", L.save);
+    save.addEventListener("click", () => send("settings", { name: name.value }).then(r => { save.textContent = r.ok ? L.saved : L.failed; })
+      .catch(() => { save.textContent = L.failed; }));
+    name.addEventListener("input", () => { save.textContent = L.save; });
+    // The language of the page and of the summaries; the summaries are written again in the new one.
+    const tongue = el("div", "seg"); tongue.setAttribute("role", "tablist");
+    [["tr", "Türkçe"], ["en", "English"]].forEach(([code, label]) => {
+      const b = el("button", "", label); b.setAttribute("role", "tab"); b.setAttribute("aria-selected", String(code === S.lang));
+      b.addEventListener("click", () => {
+        if (code === S.lang) return;
+        pick(tongue, b); [...tongue.children].forEach(x => { x.disabled = true; });
+        send("settings", { lang: code }).then(r => { if (!r.ok) throw new Error(); document.getElementById("prefs").close(); refresh(false); })
+          .catch(() => alert(L.notSaved));
+      });
+      tongue.append(b);
+    });
+    tongue.style.setProperty("--at", S.lang === "en" ? 1 : 0);
+    const choose = el("button", "act", L.choose);
     choose.addEventListener("click", () => { document.getElementById("prefs").close(); openPicker(); });
     const rows = [
-      line("Özetleri kim yazıyor", state(S.key ? "" : "bad", "Gemma (" + S.model + ") · Amazon Bedrock " + S.region +
-           (S.key ? " · anahtar Anahtar Zinciri'nde" : " · anahtar bulunamadı"))),
-      line("Adın", "Gruplarda sana sorulan soruları bulmak için kullanılır.", name, save),
-      line("Okunmayacak sohbetler", S.off + " sohbetin mesajları hiç okunmuyor.", choose),
+      line(L.who, state(S.key ? "" : "bad", "Gemma (" + S.model + ") · Amazon Bedrock " + S.region + (S.key ? L.keyOk : L.keyMissing))),
+      line(L.language, L.languageWhy, tongue),
+      line(L.yourName, L.nameWhy, name, save),
+      line(L.neverRead, L.offCount(S.off), choose),
     ];
-    if (S.google === "expired") { const g = el("button", "act", "İzni yenile"); g.addEventListener("click", () => renewGoogle(g));
-      rows.push(line("Gmail ve Takvim", state("bad", "İznin süresi doldu; mailler ve takvim şu an dikkate alınmıyor."), g)); }
-    else rows.push(line("Gmail ve Takvim", S.google === "on" ? state("", "Bağlı, yalnızca okuma izniyle.")
-                                                              : state("none", "Bağlı değil. Kurulum adımları README'de.")));
-    rows.push(line("Otomatik yenileme", "Her sabah " + String(S.daily).padStart(2, "0") + ":00'da ve panoyu açtığında."));
+    if (S.google === "expired") { const g = el("button", "act", L.renewShort); g.addEventListener("click", () => renewGoogle(g));
+      rows.push(line(L.mail, state("bad", L.mailExpired), g)); }
+    else rows.push(line(L.mail, S.google === "on" ? state("", L.mailOn) : state("none", L.mailOff)));
+    rows.push(line(L.auto, L.autoWhen(String(S.daily).padStart(2, "0"))));
     body.replaceChildren(...rows);
-  }).catch(() => body.replaceChildren(el("div", "empty", "Ayarlar okunamadı.")));
+  }).catch(() => body.replaceChildren(el("div", "empty", L.noSettings)));
 }
 document.querySelectorAll("dialog").forEach(d => {
   d.addEventListener("click", e => { if (e.target === d || e.target.closest("[data-close]")) d.close(); });   // outside, or a close button
@@ -769,7 +873,7 @@ sessionStorage.removeItem("radar-sel");
 const first = kept || by("open")[0] || by("owed")[0] || D.people.find(p => p.group !== "quiet");
 if (kept) { pinned = true; if (kept.group === "quiet") fold(true); }
 if (first) show(first);
-else document.getElementById("detail").append(el("div", "hint", "Bugün gösterilecek bir şey yok."));
+else document.getElementById("detail").append(el("div", "hint", L.nothing));
 
 document.addEventListener("keydown", e => {
   if (document.querySelector("dialog[open]")) return;   // keys belong to the open window

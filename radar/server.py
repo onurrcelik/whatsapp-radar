@@ -120,7 +120,7 @@ def settings_state() -> dict:
         key = True
     except llm.LLMError:
         key = False
-    return {"name": chats.my_name(), "off": len(chats.marked_jids()), "model": llm.MODEL, "region": llm.REGION,
+    return {"name": chats.my_name(), "lang": chats.language(), "off": len(chats.marked_jids()), "model": llm.MODEL, "region": llm.REGION,
             "key": key, "google": "expired" if google_expired() else "on" if google.connected() else "off",
             "daily": DAILY_HOUR}
 
@@ -294,7 +294,13 @@ def make_server(port: int = PORT, use_llm: bool = True) -> tuple[ThreadingHTTPSe
                 except Exception as err:
                     return self._reply(500, str(err).encode("utf-8"))
             if action == "settings":
-                chats.set_my_name(str(body.get("name", ""))[:60])
+                if "name" in body:
+                    chats.set_my_name(str(body["name"])[:60])
+                lang = body.get("lang")
+                if lang in chats.LANGUAGES and lang != chats.language():
+                    chats.set_language(lang)
+                    if store.db_path().exists():
+                        store.forget_answers()   # the next refresh writes them again, in the new language
                 return self._reply(200, b"ok")
             if action == "refresh":
                 try:
