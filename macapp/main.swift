@@ -62,14 +62,15 @@ final class App: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDele
         web = WKWebView(frame: .zero, configuration: WKWebViewConfiguration())
         web.navigationDelegate = self
         web.uiDelegate = self
-        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1440, height: 900),
+        let room = NSScreen.main?.visibleFrame.size ?? NSSize(width: 1440, height: 900)
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: min(1440, room.width - 40), height: min(900, room.height - 60)),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable],
                           backing: .buffered, defer: false)
         window.title = "WhatsApp Radar"
         window.minSize = NSSize(width: 980, height: 620)
         window.contentView = web
         window.center()
-        window.setFrameAutosaveName("board")
+        window.setFrameAutosaveName("board-2")
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
         load()

@@ -266,7 +266,7 @@ TEMPLATE = r"""<!doctype html>
   .dlg-head h2 { margin:0; font-size:19px; }
   .dlg-head p { color:var(--dim); margin:6px 0 0; line-height:1.45; }
   .dlg-head .icon { position:absolute; top:12px; right:12px; }
-  .dlg-body { padding:0 20px 8px; overflow:auto; min-height:0; flex:1; }
+  .dlg-body { padding:0 20px 8px; overflow:auto; min-height:0; flex:0 1 auto; }   /* a basis of 0 collapses it in Safari */
   .dlg-foot { display:flex; align-items:center; gap:10px; padding:12px 20px; border-top:1px solid var(--line); flex:none; }
   .dlg-foot .sum { flex:1; color:var(--dim); min-width:0; }
   .set { display:flex; align-items:center; gap:14px; padding:14px 0; border-top:1px solid var(--line); }
@@ -280,7 +280,7 @@ TEMPLATE = r"""<!doctype html>
   .led.bad { background:var(--alert); } .led.none { background:var(--dim); opacity:.6; }
   .pickbar { display:flex; gap:8px; align-items:center; padding:0 20px 10px; flex:none; }
   .pickbar .field { flex:1; }
-  .plist { overflow:auto; min-height:0; flex:1; padding:0 12px 8px; height:460px; }
+  .plist { overflow:auto; min-height:0; flex:0 1 460px; padding:0 12px 8px; }
   .prow { display:flex; align-items:center; gap:12px; padding:7px 8px; border-radius:10px; cursor:pointer; user-select:none; }
   .prow:hover { background:var(--hover); }
   .prow:focus-visible { outline:2px solid var(--ok); outline-offset:-2px; }
