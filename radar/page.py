@@ -160,6 +160,7 @@ def render(data: dict, now: float, live: bool = False) -> str:
         "people": people(data),
         "title": f"{datetime.fromtimestamp(now):%d.%m.%Y %H:%M}",
         "fresh": f"Veri {age(lag)} öncesine kadar güncel",
+        "newest": age(lag),
         "stale": lag > 6 * 3600,
         "excluded": data["excluded"],
         "llm_error": data.get("llm_error") or "",
@@ -212,11 +213,80 @@ TEMPLATE = r"""<!doctype html>
           color:var(--text); border-radius:7px; padding:2px 8px; cursor:pointer; white-space:nowrap; }
   .mini.ok { color:var(--ok); }
   .proof { font-size:12px; color:var(--ok); margin:-5px 0 8px; }
-  header { display:flex; align-items:center; gap:14px; padding:12px 18px 8px; min-width:0; }
-  h1 { font-size:17px; margin:0; white-space:nowrap; }
-  .when { color:var(--dim); min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  header { display:grid; grid-template-columns:minmax(0, 1fr) auto minmax(0, 1fr); align-items:center; gap:14px;
+           padding:10px 18px 8px; min-width:0; }
+  .when { color:var(--dim); min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding-left:4px; }
   .stale { color:var(--alert); font-weight:600; }
-  .stats { margin-left:auto; display:flex; gap:8px; flex:none; white-space:nowrap; }
+  .tools { display:flex; justify-content:flex-end; align-items:center; gap:4px; min-width:0; }
+  .stats { display:flex; gap:8px; flex:none; white-space:nowrap; margin-right:4px; }
+  .seg { position:relative; display:grid; grid-auto-flow:column; grid-auto-columns:1fr; padding:3px;
+         border:1px solid var(--line); border-radius:11px; background:var(--card); }
+  .seg::before { content:""; position:absolute; top:3px; bottom:3px; left:3px; border-radius:8px; background:var(--hover);
+                 width:calc((100% - 6px) / var(--n, 2)); transform:translateX(calc(var(--at, 0) * 100%));
+                 transition:transform .24s cubic-bezier(.2, .7, .2, 1); }
+  .seg button { position:relative; font:inherit; font-weight:600; border:0; background:none; color:var(--dim);
+                padding:5px 16px; border-radius:8px; cursor:pointer; white-space:nowrap; transition:color .15s; }
+  .seg button[aria-selected=true] { color:var(--text); }
+  .icon { display:grid; place-items:center; width:32px; height:32px; padding:0; border:0; border-radius:9px;
+          background:none; color:var(--dim); cursor:pointer; transition:background .15s, color .15s; }
+  .icon:hover { background:var(--hover); color:var(--text); }
+  .icon svg, .act svg { width:17px; height:17px; fill:none; stroke:currentColor; stroke-width:1.8;
+                        stroke-linecap:round; stroke-linejoin:round; flex:none; }
+  #refresh { display:inline-flex; align-items:center; gap:7px; margin-left:4px; }
+  .icon[hidden], #refresh[hidden] { display:none; }
+  .act, .mini, .tick { transition:transform .12s, background .15s, opacity .15s; }
+  .act:active:not(:disabled), .mini:active, .tick:active, .icon:active { transform:scale(.96); }
+  dialog { border:1px solid var(--line); border-radius:16px; background:var(--card); color:var(--text); padding:0;
+           width:min(620px, calc(100vw - 32px)); max-height:min(780px, calc(100vh - 48px));
+           box-shadow:0 24px 60px rgba(0, 0, 0, .35); overflow:hidden; }
+  dialog[open] { display:flex; flex-direction:column; }
+  dialog::backdrop { background:rgba(0, 0, 0, .45); backdrop-filter:blur(3px); }
+  .dlg-head { padding:18px 56px 12px 20px; position:relative; flex:none; }
+  .dlg-head h2 { margin:0; font-size:19px; }
+  .dlg-head p { color:var(--dim); margin:6px 0 0; line-height:1.45; }
+  .dlg-head .icon { position:absolute; top:12px; right:12px; }
+  .dlg-body { padding:0 20px 8px; overflow:auto; min-height:0; flex:1; }
+  .dlg-foot { display:flex; align-items:center; gap:10px; padding:12px 20px; border-top:1px solid var(--line); flex:none; }
+  .dlg-foot .sum { flex:1; color:var(--dim); min-width:0; }
+  .set { display:flex; align-items:center; gap:14px; padding:14px 0; border-top:1px solid var(--line); }
+  .set:first-child { border-top:0; }
+  .set .what { flex:1; min-width:0; } .set .what b { display:block; }
+  .set .what span { color:var(--dim); font-size:12.5px; line-height:1.4; }
+  .field { font:inherit; padding:7px 10px; border-radius:9px; border:1px solid var(--line); background:var(--bg);
+           color:var(--text); min-width:0; }
+  .field:focus-visible { outline:2px solid var(--ok); outline-offset:1px; }
+  .led { width:8px; height:8px; border-radius:50%; background:var(--ok); display:inline-block; margin-right:7px; }
+  .led.bad { background:var(--alert); } .led.none { background:var(--dim); opacity:.6; }
+  .pickbar { display:flex; gap:8px; align-items:center; padding:0 20px 10px; flex:none; }
+  .pickbar .field { flex:1; }
+  .plist { overflow:auto; min-height:0; flex:1; padding:0 12px 8px; height:460px; }
+  .prow { display:flex; align-items:center; gap:12px; padding:7px 8px; border-radius:10px; cursor:pointer; user-select:none; }
+  .prow:hover { background:var(--hover); }
+  .prow:focus-visible { outline:2px solid var(--ok); outline-offset:-2px; }
+  .prow .who { flex:1; min-width:0; }
+  .prow .name { display:block; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; transition:color .18s; }
+  .prow .meta { font-size:12px; color:var(--dim); }
+  .prow .st { font-size:12px; color:var(--dim); flex:none; }
+  .prow.off .name { color:var(--dim); }
+  .sw { flex:none; width:34px; height:20px; border-radius:99px; background:var(--ok); position:relative; transition:background .18s; }
+  .sw::after { content:""; position:absolute; top:2px; left:2px; width:16px; height:16px; border-radius:50%; background:#fff;
+               transform:translateX(14px); transition:transform .18s cubic-bezier(.2, .7, .2, 1); box-shadow:0 1px 2px rgba(0, 0, 0, .3); }
+  .prow.off .sw { background:var(--line); } .prow.off .sw::after { transform:none; }
+  @media (prefers-reduced-motion: no-preference) {
+    @keyframes rise { from { opacity:0; transform:translateY(8px); } }
+    @keyframes fade { from { opacity:0; } }
+    @keyframes pop { from { opacity:0; transform:translateY(10px) scale(.98); } }
+    @keyframes spin { to { transform:rotate(360deg); } }
+    body.intro section { animation:rise .45s cubic-bezier(.2, .7, .2, 1) both; animation-delay:calc(var(--s, 0) * 60ms); }
+    body.intro .row { animation:rise .4s cubic-bezier(.2, .7, .2, 1) both; animation-delay:calc(120ms + var(--i, 0) * 22ms); }
+    body.intro header { animation:fade .5s both; }
+    #detail > * { animation:fade .16s both; }
+    main.swap { animation:rise .28s cubic-bezier(.2, .7, .2, 1) both; }
+    dialog[open] { animation:pop .22s cubic-bezier(.2, .7, .2, 1) both; }
+    dialog[open]::backdrop { animation:fade .22s both; }
+    .busy svg { animation:spin .8s linear infinite; }
+    .bar i { transition:height .5s cubic-bezier(.2, .7, .2, 1); }
+  }
   .stat { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:5px 12px;
           display:flex; align-items:baseline; gap:6px; }
   .stat b { font-size:17px; font-variant-numeric:tabular-nums; }
@@ -260,7 +330,6 @@ TEMPLATE = r"""<!doctype html>
                border-radius:7px; width:26px; height:24px; cursor:pointer; font-weight:700;
                visibility:hidden; padding:0; }
   .row:hover .tick, .row.on .tick { visibility:visible; }
-  #refresh { margin-left:4px; }
   .b .from { display:block; font-size:11.5px; font-weight:600; color:var(--dim); margin-bottom:1px; }
   #weekly { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); grid-auto-rows:minmax(0, 1fr); }
   #weekly[hidden], main[hidden] { display:none; }
@@ -305,17 +374,48 @@ TEMPLATE = r"""<!doctype html>
   .hint { color:var(--dim); padding:26px 18px; text-align:center; margin:auto; }
   @media (max-width: 900px) {
     html, body { height:auto; } body { display:block; overflow:auto; }
-    header { flex-wrap:wrap; } .stats { margin-left:0; flex-wrap:wrap; }
+    header { display:flex; flex-wrap:wrap; } .stats { flex-wrap:wrap; } .tools { margin-left:auto; }
     main { display:flex; flex-direction:column; } .stack { display:flex; flex-direction:column; }
     #weekly { display:flex; flex-direction:column; } .card { min-height:220px; }
     .list { max-height:46vh; } #detail { height:80vh; } }
 </style></head><body>
 <header>
-  <h1>WhatsApp radar</h1><span class="when" id="when"></span>
-  <div class="stats" id="stats"></div>
-  <button class="act" id="view">Haftalık</button>
-  <button class="act" id="refresh" hidden>Yenile</button>
+  <span class="when" id="when"></span>
+  <div class="seg" id="views" role="tablist" aria-label="Görünüm">
+    <button role="tab" data-view="board" aria-selected="true">Pano</button>
+    <button role="tab" data-view="weekly" aria-selected="false">Haftalık</button>
+  </div>
+  <div class="tools">
+    <div class="stats" id="stats"></div>
+    <button class="icon" id="pick" title="Okunmayacak sohbetler" aria-label="Okunmayacak sohbetler" hidden>
+      <svg viewBox="0 0 24 24"><path d="M3 3l18 18"/><path d="M10.6 5.2A9.8 9.8 0 0 1 12 5c5 0 8.5 4.2 9.5 7-.4 1.1-1.2 2.4-2.3 3.6M6.5 6.6C4.4 8 3 10.2 2.5 12c1 2.8 4.5 7 9.5 7 1.6 0 3-.4 4.3-1.1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg></button>
+    <button class="icon" id="settings" title="Ayarlar" aria-label="Ayarlar" hidden>
+      <svg viewBox="0 0 24 24"><path d="M4 7h8M18 7h2M4 17h2M12 17h8"/><circle cx="15" cy="7" r="2.5"/><circle cx="9" cy="17" r="2.5"/></svg></button>
+    <button class="act" id="refresh" hidden>
+      <svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 6.3"/><path d="M20 4v7h-7"/></svg><span>Yenile</span></button>
+  </div>
 </header>
+<dialog id="picker" aria-labelledby="picker-title">
+  <div class="dlg-head"><h2 id="picker-title">Okunmayacak sohbetler</h2>
+    <p>Kapattığın sohbetin mesajları hiç okunmaz, saklanmaz ve modele gönderilmez. Açık olanların son mesajları özet için Gemma'ya gider.</p>
+    <button class="icon" data-close title="Kapat" aria-label="Kapat"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="pickbar">
+    <input class="field" id="pq" type="search" placeholder="Sohbet ara…" aria-label="Sohbet ara">
+    <div class="seg" id="ptabs" style="--n:3" role="tablist" aria-label="Tür">
+      <button role="tab" data-tab="people" aria-selected="true">Kişiler</button>
+      <button role="tab" data-tab="groups" aria-selected="false">Gruplar</button>
+      <button role="tab" data-tab="off" aria-selected="false">Okunmayanlar</button>
+    </div>
+  </div>
+  <div class="plist" id="plist"></div>
+  <div class="dlg-foot"><span class="sum" id="psum"></span>
+    <button class="act" data-close>Vazgeç</button><button class="act main" id="psave" disabled>Kaydet</button></div>
+</dialog>
+<dialog id="prefs" aria-labelledby="prefs-title">
+  <div class="dlg-head"><h2 id="prefs-title">Ayarlar</h2>
+    <button class="icon" data-close title="Kapat" aria-label="Kapat"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="dlg-body" id="prefs-body"></div>
+</dialog>
 <div id="banner" hidden><span>Google izninin süresi doldu: gönderdiğin mailler ve takvimin şu an dikkate alınmıyor.</span>
   <button class="act" id="google">Google iznini yenile</button></div>
 <main id="weekly" hidden></main>
@@ -348,7 +448,23 @@ const by = g => D.people.filter(p => p.group === g);
 const WIDE = { open: 1 };   // rows that carry a second line
 let current = null, pinned = false;
 
-document.getElementById("when").textContent = D.title + " · " + D.fresh;
+document.getElementById("when").textContent = "Son mesaj " + D.newest + " önce";
+document.getElementById("when").title = D.title + " · " + D.fresh;
+// The entrance plays when the page is opened, not when it redraws itself after a tick.
+const INTRO = !sessionStorage.getItem("radar-sel");
+if (INTRO) { document.body.classList.add("intro"); setTimeout(() => document.body.classList.remove("intro"), 1600); }
+document.querySelectorAll("#board section").forEach((s, i) => s.style.setProperty("--s", i));
+const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+function count(node, n) {   // a number that runs up to its value once
+  if (!INTRO || calm || node.dataset.n === String(n) || n < 2) { node.textContent = n; node.dataset.n = n; return; }
+  node.dataset.n = n; const t0 = performance.now();
+  const step = t => { const k = Math.min(1, (t - t0) / 600); node.textContent = Math.round(n * (1 - Math.pow(1 - k, 3)));
+                      if (k < 1 && node.dataset.n === String(n)) requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+}
+function pick(seg, button) {   // move a segmented control to one of its buttons
+  [...seg.children].forEach((b, i) => { b.setAttribute("aria-selected", String(b === button)); if (b === button) seg.style.setProperty("--at", i); });
+}
 if (D.stale) document.getElementById("when").classList.add("stale");
 function drawStats() {
   const stats = document.getElementById("stats"); stats.replaceChildren();
@@ -392,7 +508,8 @@ function drawThings(id, wanted, emptyText) {
     r.addEventListener("click", () => { pinned = !(pinned && current === p); show(p); });
     rows.push(r);
   }));
-  document.getElementById("n-" + id).textContent = rows.length;
+  rows.forEach((r, i) => r.style.setProperty("--i", Math.min(i, 14) + 4));
+  count(document.getElementById("n-" + id), rows.length);
   document.getElementById(id).replaceChildren(...(rows.length ? rows : [el("div", "empty", emptyText)]));
 }
 function drawLater() {
@@ -424,11 +541,12 @@ function row(p) {
   return r;
 }
 function fill(node, list, emptyText) {
-  node.replaceChildren(...(list.length ? list.map(row) : [el("div", "empty", emptyText)]));
+  node.replaceChildren(...(list.length ? list.map((p, i) => { const r = row(p); r.style.setProperty("--i", Math.min(i, 18)); return r; })
+                                       : [el("div", "empty", emptyText)]));
 }
 function drawTabs() {   // the quiet list, top of the right column
   const quiet = by("quiet");
-  document.getElementById("n-quiet").textContent = quiet.length;
+  count(document.getElementById("n-quiet"), quiet.length);
   fill(document.getElementById("other"), quiet, "Sessizleşen kimse yok.");
 }
 // The quiet list stays folded until I ask for it; the choice survives a refresh of the page.
@@ -495,7 +613,7 @@ function show(p) {
 }
 function drawAll() {
   fill(document.getElementById("open"), by("open"), "Cevap bekleyen kimse yok. 🎉");
-  document.getElementById("n-open").textContent = by("open").length;
+  count(document.getElementById("n-open"), by("open").length);
   drawTabs(); drawStats(); drawLater(); mark();
 }
 drawAll();
@@ -534,32 +652,115 @@ function drawWeekly() {
   root.append(note);
 }
 drawWeekly();
-document.getElementById("view").addEventListener("click", e => {
-  const weekly = document.getElementById("weekly"), on = weekly.hidden;
-  weekly.hidden = !on; document.getElementById("board").hidden = on;
-  e.target.textContent = on ? "Pano" : "Haftalık";
+const views = document.getElementById("views");
+views.addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b || b.getAttribute("aria-selected") === "true") return;
+  pick(views, b);
+  const weekly = document.getElementById("weekly"), board = document.getElementById("board"), on = b.dataset.view === "weekly";
+  weekly.hidden = !on; board.hidden = on;
+  const shown = on ? weekly : board; shown.classList.remove("swap"); void shown.offsetWidth; shown.classList.add("swap");
 });
+function renewGoogle(g) {
+  const tab = window.open("about:blank");            // opened in the click, so it is not blocked
+  send("google-login").then(r => r.ok ? r.json() : r.text().then(t => { throw new Error(t); })).then(j => {
+    tab.location = j.url; g.disabled = true; g.textContent = "Google'da izin ver…";
+    const poll = setInterval(() => send("google-state").then(r => r.json()).then(s => {
+      if (!s.expired) { clearInterval(poll); location.reload(); } }).catch(() => {}), 3000);
+  }).catch(e => { tab.close(); alert("Başlatılamadı: " + e.message); });
+}
 if (D.live && D.google_expired) {
   document.getElementById("banner").hidden = false;
   const g = document.getElementById("google");
-  g.addEventListener("click", () => {
-    const tab = window.open("about:blank");            // opened in the click, so it is not blocked
-    send("google-login").then(r => r.ok ? r.json() : r.text().then(t => { throw new Error(t); })).then(j => {
-      tab.location = j.url; g.disabled = true; g.textContent = "Google'da izin ver…";
-      const poll = setInterval(() => send("google-state").then(r => r.json()).then(s => {
-        if (!s.expired) { clearInterval(poll); location.reload(); } }).catch(() => {}), 3000);
-    }).catch(e => { tab.close(); alert("Başlatılamadı: " + e.message); });
-  });
+  g.addEventListener("click", () => renewGoogle(g));
 }
+function refresh(quiet) {
+  const btn = document.getElementById("refresh"), label = btn.querySelector("span");
+  btn.disabled = true; btn.classList.add("busy"); label.textContent = "Yenileniyor…";
+  send("refresh").then(r => r.ok ? location.reload() : r.text().then(t => { throw new Error(t); }))
+    .catch(e => { btn.disabled = false; btn.classList.remove("busy"); label.textContent = "Yenile";
+                  if (!quiet) alert("Yenilenemedi: " + e.message);
+                  else document.getElementById("when").textContent += " · yenilenemedi"; });
+}
+// The "never read" list, chosen on the page. Nothing is saved until "Kaydet".
+const PICK = { rows: [], tab: "people", q: "", dirty: false };
+const plain = s => s.toLocaleLowerCase("tr-TR").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ı/g, "i");
+const nf = new Intl.NumberFormat("tr-TR");
+function pickSummary() {
+  const off = PICK.rows.filter(c => c.off).length;
+  document.getElementById("psum").textContent = off + " okunmuyor · " + (PICK.rows.length - off) + " okunabilir";
+  document.getElementById("psave").disabled = !PICK.dirty;
+}
+function drawPicker() {
+  const q = plain(PICK.q.trim()), list = document.getElementById("plist");
+  const shown = PICK.rows.filter(c => (PICK.tab === "off" ? c.off : c.group === (PICK.tab === "groups")) && (!q || c.key.includes(q)));
+  list.replaceChildren(...(shown.length ? shown.map(c => {
+    const r = el("div", "prow" + (c.off ? " off" : "")); r.tabIndex = 0;
+    r.setAttribute("role", "switch"); r.setAttribute("aria-checked", String(!c.off));
+    const who = el("span", "who"), st = el("span", "st", c.off ? "Okunmaz" : "Okunabilir");
+    who.append(el("span", "name", c.name), el("span", "meta", nf.format(c.messages) + " mesaj · son " + c.last + (c.archived ? " · arşivli" : "")));
+    r.append(who, st, el("span", "sw"));
+    const toggle = () => { c.off = !c.off; PICK.dirty = true; r.classList.toggle("off", c.off);
+                           r.setAttribute("aria-checked", String(!c.off)); st.textContent = c.off ? "Okunmaz" : "Okunabilir"; pickSummary(); };
+    r.addEventListener("click", toggle);
+    r.addEventListener("keydown", e => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); toggle(); } });
+    return r;
+  }) : [el("div", "empty", PICK.rows.length ? "Eşleşen sohbet yok." : "Sohbetler okunuyor…")]));
+  list.scrollTop = 0; pickSummary();
+}
+function openPicker() {
+  PICK.rows = []; PICK.dirty = false; PICK.q = ""; document.getElementById("pq").value = "";
+  drawPicker(); document.getElementById("picker").showModal();
+  fetch("chats").then(r => r.ok ? r.json() : r.text().then(t => { throw new Error(t); })).then(rows => {
+    rows.forEach(c => c.key = plain(c.name)); PICK.rows = rows; drawPicker();
+  }).catch(e => document.getElementById("plist").replaceChildren(el("div", "empty", "Sohbet listesi okunamadı. " + (e.message || ""))));
+}
+document.getElementById("pq").addEventListener("input", e => { PICK.q = e.target.value; drawPicker(); });
+document.getElementById("ptabs").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  pick(document.getElementById("ptabs"), b); PICK.tab = b.dataset.tab; drawPicker();
+});
+document.getElementById("psave").addEventListener("click", e => {
+  e.target.disabled = true; e.target.textContent = "Kaydediliyor…";
+  send("chats", { off: PICK.rows.filter(c => c.off).map(c => c.id) }).then(r => { if (!r.ok) throw new Error(); })
+    .then(() => { document.getElementById("picker").close(); refresh(false); })   // read again with the new list
+    .catch(() => { e.target.disabled = false; e.target.textContent = "Kaydet"; alert("Kaydedilemedi. Tekrar dene."); });
+});
+function openPrefs() {
+  const body = document.getElementById("prefs-body"); body.replaceChildren(el("div", "empty", "Yükleniyor…"));
+  document.getElementById("prefs").showModal();
+  fetch("settings").then(r => r.ok ? r.json() : Promise.reject()).then(S => {
+    const line = (title, text, ...right) => { const s = el("div", "set"), w = el("div", "what");
+      w.append(el("b", "", title), text instanceof Node ? text : el("span", "", text)); s.append(w, ...right); return s; };
+    const state = (cls, text) => { const s = el("span"); s.append(el("i", "led " + cls), text); return s; };
+    const name = el("input", "field"); name.value = S.name; name.placeholder = "Adın"; name.maxLength = 60; name.style.width = "150px";
+    const save = el("button", "act", "Kaydet");
+    save.addEventListener("click", () => send("settings", { name: name.value }).then(r => { save.textContent = r.ok ? "Kaydedildi" : "Olmadı"; })
+      .catch(() => { save.textContent = "Olmadı"; }));
+    name.addEventListener("input", () => { save.textContent = "Kaydet"; });
+    const choose = el("button", "act", "Sohbetleri seç");
+    choose.addEventListener("click", () => { document.getElementById("prefs").close(); openPicker(); });
+    const rows = [
+      line("Özetleri kim yazıyor", state(S.key ? "" : "bad", "Gemma (" + S.model + ") · Amazon Bedrock " + S.region +
+           (S.key ? " · anahtar Anahtar Zinciri'nde" : " · anahtar bulunamadı"))),
+      line("Adın", "Gruplarda sana sorulan soruları bulmak için kullanılır.", name, save),
+      line("Okunmayacak sohbetler", S.off + " sohbetin mesajları hiç okunmuyor.", choose),
+    ];
+    if (S.google === "expired") { const g = el("button", "act", "İzni yenile"); g.addEventListener("click", () => renewGoogle(g));
+      rows.push(line("Gmail ve Takvim", state("bad", "İznin süresi doldu; mailler ve takvim şu an dikkate alınmıyor."), g)); }
+    else rows.push(line("Gmail ve Takvim", S.google === "on" ? state("", "Bağlı, yalnızca okuma izniyle.")
+                                                              : state("none", "Bağlı değil. Kurulum adımları README'de.")));
+    rows.push(line("Otomatik yenileme", "Her sabah " + String(S.daily).padStart(2, "0") + ":00'da ve panoyu açtığında."));
+    body.replaceChildren(...rows);
+  }).catch(() => body.replaceChildren(el("div", "empty", "Ayarlar okunamadı.")));
+}
+document.querySelectorAll("dialog").forEach(d => {
+  d.addEventListener("click", e => { if (e.target === d || e.target.closest("[data-close]")) d.close(); });   // outside, or a close button
+});
 if (D.live) {
   const btn = document.getElementById("refresh"); btn.hidden = false;
-  const refresh = quiet => {
-    btn.disabled = true; btn.textContent = "Yenileniyor…";
-    send("refresh").then(r => r.ok ? location.reload() : r.text().then(t => { throw new Error(t); }))
-      .catch(e => { btn.disabled = false; btn.textContent = "Yenile"; if (!quiet) alert("Yenilenemedi: " + e.message);
-                    else document.getElementById("when").textContent += " · yenilenemedi"; });
-  };
   btn.addEventListener("click", () => refresh(false));
+  const p = document.getElementById("pick"), s = document.getElementById("settings");
+  p.hidden = s.hidden = false; p.addEventListener("click", openPicker); s.addEventListener("click", openPrefs);
   // Opened with data older than a few minutes: refresh by itself, once.
   if (D.refreshed_ago > 180) refresh(true);
 }
@@ -571,6 +772,7 @@ if (first) show(first);
 else document.getElementById("detail").append(el("div", "hint", "Bugün gösterilecek bir şey yok."));
 
 document.addEventListener("keydown", e => {
+  if (document.querySelector("dialog[open]")) return;   // keys belong to the open window
   if (e.key === "Escape") { pinned = false; mark(); return; }
   if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
   const rows = [...document.querySelectorAll(".row")]; if (!rows.length) return;

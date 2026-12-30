@@ -359,6 +359,47 @@ class ServerTest(ReportFixture):
         self.assertEqual(self._groups()["Bob <b>"]["group"], "open")
 
 
+    def _get(self, action):
+        import json, urllib.request
+        with urllib.request.urlopen(self.url + action, timeout=10) as r:
+            return json.loads(r.read().decode())
+
+    def test_choosing_chats_on_the_page_forgets_their_text_at_once(self):
+        from radar import chats, store
+        rows = self._get("chats")
+        self.assertNotIn("whatsapp.net", str(rows))          # ids are hashes here too
+        by_name = {r["name"]: r for r in rows}
+        self.assertTrue(by_name["Alice"]["off"])
+        self.assertFalse(by_name["Bob <b>"]["off"])
+        bob_jid = next(c.jid for c in chats.list_chats() if c.name == "Bob <b>")
+        with __import__("contextlib").closing(store.connect()) as db:
+            self.assertGreater(db.execute("SELECT count(*) FROM messages WHERE chat_jid=?", (bob_jid,)).fetchone()[0], 0)
+
+        off = [by_name["Alice"]["id"], by_name["Bob <b>"]["id"], "not-a-chat"]
+        self.assertEqual(self._post("chats", {"off": off}, header=False), 404)
+        self.assertEqual(self._post("chats", {"off": "all"}), 400)
+        self.assertEqual(chats.load_exclusions(), {self.alice})
+        self.assertEqual(self._post("chats", {"off": off}), 200)
+        self.assertEqual(chats.load_exclusions(), {self.alice, bob_jid})
+        with __import__("contextlib").closing(store.connect()) as db:     # gone before any refresh
+            for table in ("messages", "analysis", "items"):
+                self.assertEqual(db.execute(f"SELECT count(*) FROM {table} WHERE chat_jid=?", (bob_jid,)).fetchone()[0], 0)
+            self.assertEqual(db.execute("SELECT excluded FROM chats WHERE jid=?", (bob_jid,)).fetchone()[0], 1)
+        self.assertEqual(self._groups()["Bob <b>"]["preview"], [])
+
+    def test_settings_show_no_secret_and_keep_my_name(self):
+        from radar import chats
+        os.environ["AWS_BEARER_TOKEN_BEDROCK"] = "test-only-not-a-key"
+        self.addCleanup(os.environ.pop, "AWS_BEARER_TOKEN_BEDROCK", None)
+        found = self._get("settings")
+        self.assertTrue(found["key"])
+        self.assertNotIn("test-only", str(found))
+        self.assertEqual(found["off"], 1)
+        self.assertEqual(self._post("settings", {"name": " Deniz "}), 200)
+        self.assertEqual(chats.my_name(), "Deniz")
+        self.assertEqual(self._get("settings")["name"], "Deniz")
+
+
 class ExtrasTest(ReportFixture):
     """Promises, plans, groups and the weekly numbers."""
 

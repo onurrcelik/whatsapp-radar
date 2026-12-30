@@ -129,6 +129,19 @@ def connect() -> sqlite3.Connection:
     return conn
 
 
+def forget(jids) -> None:
+    """Drop everything read from these chats, at once: used when a chat is excluded on the page."""
+    with closing(connect()) as db:
+        for jid in jids:
+            db.execute("UPDATE chats SET excluded = 1 WHERE jid = ?", (jid,))
+            for table in ("messages", "analysis", "group_analysis", "items", "guessed", "evidence"):
+                try:
+                    db.execute(f"DELETE FROM {table} WHERE chat_jid = ?", (jid,))
+                except sqlite3.OperationalError:      # a table that was never needed yet
+                    pass
+        db.commit()
+
+
 def ingest() -> dict:
     """Copy chat stats, and message text of non-excluded chats, into our database."""
     excluded = chatlist.load_exclusions()  # raises until the user confirmed the list

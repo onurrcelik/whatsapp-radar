@@ -122,7 +122,7 @@ the board then shows a banner with a button to renew it. `python3 -m radar googl
 | Command | What it does |
 |---|---|
 | `python3 -m radar chats` | List chats (reads no message text) |
-| `python3 -m radar pick` | Choose and confirm the chats that are never read |
+| `python3 -m radar pick` | Choose and confirm the chats that are never read (also on the board: the crossed-eye button) |
 | `python3 -m radar name <name>` | Save how you are addressed in groups |
 | `python3 -m radar report` | Read new messages, ask the model, open the board |
 | `python3 -m radar open` | Open the board with the data it has |

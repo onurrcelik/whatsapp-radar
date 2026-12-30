@@ -20,7 +20,7 @@ from pathlib import Path
 from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import chats, google, page, report, store
+from . import chats, google, llm, page, report, store
 from .paths import data_dir
 
 PORT = 8377
@@ -87,6 +87,42 @@ def set_item(wanted_id: str, kind: str, status: str, text: str) -> bool:
                 db.commit()
                 return True
     return False
+
+
+def pick_rows() -> list[dict]:
+    """Every chat for the "never read" screen: names, counts and dates, no text and no numbers."""
+    marked = chats.marked_jids()
+    return [{"id": chat_id(c.jid), "name": c.name, "group": c.kind == "grup", "messages": c.messages,
+             "last": f"{c.last:%d.%m.%Y}" if c.last else "?", "archived": c.archived, "off": c.jid in marked}
+            for c in chats.list_chats()]
+
+
+def save_pick(off_ids) -> int:
+    """Write the list chosen on the page and confirm it. Returns how many chats are never read.
+
+    What was stored of a chat that is excluded now is deleted here, not at the next refresh.
+    """
+    wanted = {str(i) for i in off_ids}
+    found = chats.list_chats()
+    before = chats.marked_jids()
+    off = {c.jid for c in found if chat_id(c.jid) in wanted}
+    chats.write_chat_list(found, marked=off)
+    chats.confirm()
+    if store.db_path().exists():
+        store.forget(off - before)
+    return len(off)
+
+
+def settings_state() -> dict:
+    """What the settings screen shows. Keys and tokens stay in the Keychain."""
+    try:
+        llm.api_key()
+        key = True
+    except llm.LLMError:
+        key = False
+    return {"name": chats.my_name(), "off": len(chats.marked_jids()), "model": llm.MODEL, "region": llm.REGION,
+            "key": key, "google": "expired" if google_expired() else "on" if google.connected() else "off",
+            "daily": DAILY_HOUR}
 
 
 _busy = threading.Lock()
@@ -215,6 +251,12 @@ def make_server(port: int = PORT, use_llm: bool = True) -> tuple[ThreadingHTTPSe
         def do_GET(self):
             if self._allowed() and self.path == f"/{secret}/ping":
                 return self._reply(200, b"ok")
+            if self._allowed() and self.path in (f"/{secret}/chats", f"/{secret}/settings"):
+                try:
+                    found = pick_rows() if self.path.endswith("chats") else settings_state()
+                except Exception as err:   # shown on the page instead of killing the server
+                    return self._reply(500, str(err).encode("utf-8"))
+                return self._reply(200, json.dumps(found, ensure_ascii=False).encode("utf-8"), "application/json")
             if not self._allowed() or self.path != f"/{secret}/":
                 return self._reply(404)
             self._reply(200, render_live().encode("utf-8"), "text/html")
@@ -243,6 +285,17 @@ def make_server(port: int = PORT, use_llm: bool = True) -> tuple[ThreadingHTTPSe
                 ok = set_item(str(body.get("id", "")), str(body.get("kind", "")), str(body.get("status", "")),
                               str(body.get("text", "")))
                 return self._reply(200 if ok else 404, b"ok" if ok else b"")
+            if action == "chats":
+                off = body.get("off")
+                if not isinstance(off, list):
+                    return self._reply(400)
+                try:
+                    return self._reply(200, json.dumps({"off": save_pick(off)}).encode(), "application/json")
+                except Exception as err:
+                    return self._reply(500, str(err).encode("utf-8"))
+            if action == "settings":
+                chats.set_my_name(str(body.get("name", ""))[:60])
+                return self._reply(200, b"ok")
             if action == "refresh":
                 try:
                     result = refresh(use_llm)
