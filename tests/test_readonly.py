@@ -410,7 +410,7 @@ class ServerTest(ReportFixture):
         with mock.patch("radar.llm.subprocess.run", return_value=missing), mock.patch("radar.llm.claude_binary", side_effect=llm.LLMError("no")):
             found = self._get("settings")
             self.assertEqual(found["engine"], "gemma")
-            self.assertEqual([e["ready"] for e in found["engines"]], [False, False, False])
+            self.assertEqual([e["ready"] for e in found["engines"]], [False, False, False, False])
             self.assertEqual(self._post("settings", {"engine": "claude"}), 409)      # no key: stays on Gemma
             self.assertEqual(chats.engine(), "gemma")
             os.environ["ANTHROPIC_API_KEY"] = "test-only-not-a-key"
@@ -426,6 +426,40 @@ class ServerTest(ReportFixture):
         with mock.patch("radar.llm._post", side_effect=post):
             self.assertEqual(llm.asker(chats.engine())("merhaba"), '{"durum": "kapanmis"}')
         self.assertEqual(sent, [("https://api.anthropic.com/v1/messages", ["anthropic-version", "x-api-key"], llm.CLAUDE_MODEL)])
+
+    def test_any_openai_compatible_service_can_write_the_summaries(self):
+        from unittest import mock
+        from radar import chats, llm
+        self.addCleanup(os.environ.pop, "RADAR_LLM_KEY", None)
+        os.environ["RADAR_LLM_KEY"] = "test-only-not-a-key"
+        for bad in ("http://example.com/v1", "ftp://example.com", "https://user:pw@example.com/v1", "example.com"):
+            self.assertEqual(self._post("settings", {"model": {"engine": "custom", "name": "m", "url": bad}}), 400, bad)
+        self.assertEqual(self._post("settings", {"model": {"engine": "custom", "name": "bad name!", "url": "https://example.com/v1"}}), 400)
+        self.assertEqual(self._post("settings", {"engine": "custom"}), 409)                   # nothing entered yet
+        self.assertEqual(self._post("settings", {"model": {"engine": "custom", "name": "gpt-x", "url": "https://example.com/v1/"}}), 200)
+        self.assertEqual(self._post("settings", {"engine": "custom"}), 200)
+        found = self._get("settings")
+        own = found["engines"][-1]
+        self.assertEqual((found["engine"], own["model"], own["to"], own["local"], own["ready"]), ("custom", "gpt-x", "example.com", False, True))
+        self.assertNotIn("test-only", str(found))
+        sent = []
+        def post(url, headers, body, read, who):
+            sent.append((url, headers, body))
+            return read({"choices": [{"message": {"content": "{}"}}]})
+        with mock.patch("radar.llm._post", side_effect=post):
+            llm.asker(chats.engine(), chats.models(), chats.custom_url())("merhaba")
+        self.assertEqual(sent, [("https://example.com/v1/chat/completions", {"Authorization": "Bearer test-only-not-a-key"},
+                                 {"model": "gpt-x", "messages": [{"role": "user", "content": "merhaba"}]})])
+        # A model on this Mac: plain http is fine there, and it is marked as local.
+        self.assertEqual(self._post("settings", {"model": {"engine": "custom", "name": "llama3", "url": "http://localhost:11434/v1"}}), 200)
+        self.assertTrue(self._get("settings")["engines"][-1]["local"])
+        # Another model name for a built-in service; '' goes back to the default. Emptying the one in use falls back to Gemma.
+        self.assertEqual(self._post("settings", {"model": {"engine": "claude", "name": "claude-x"}}), 200)
+        self.assertEqual(self._get("settings")["engines"][1]["model"], "claude-x")
+        self.assertEqual(self._post("settings", {"model": {"engine": "claude", "name": ""}}), 200)
+        self.assertEqual(self._get("settings")["engines"][1]["model"], llm.CLAUDE_MODEL)
+        self.assertEqual(self._post("settings", {"model": {"engine": "custom", "name": "", "url": ""}}), 200)
+        self.assertEqual(chats.engine(), "gemma")
 
     def test_claude_code_is_asked_without_tools_or_settings(self):
         import json

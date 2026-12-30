@@ -282,11 +282,13 @@ TEMPLATE = r"""<!doctype html>
   #prefs .dlg-body { padding:0 28px 22px; }
   .sect-t { font-size:15px; font-weight:600; margin:16px 0 12px; }
   .models { display:grid; gap:8px; }
-  .model { position:relative; border:1px solid var(--line); border-radius:14px; background:var(--bg); color:inherit; font:inherit;
-           padding:14px 16px; display:flex; align-items:center; gap:14px; text-align:left; width:100%; cursor:pointer; }
-  .model:disabled { cursor:default; } .model:not(.on):disabled { opacity:.55; }
-  .model.on { border-color:var(--ok, #2faa5e); box-shadow:0 0 0 1px var(--ok, #2faa5e) inset; }
-  .model:not(:disabled):hover { border-color:var(--dim); }
+  .model { border:1px solid var(--line); border-radius:14px; background:var(--bg); padding:14px 16px; }
+  .model .top { display:flex; align-items:center; gap:12px; }
+  .model.off .what, .model.off .use { opacity:.6; }
+  .model.on { border-color:var(--ok); box-shadow:0 0 0 1px var(--ok) inset; }
+  .model-form { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; } .model-form[hidden] { display:none; }
+  .model-form .field { flex:1 1 200px; min-width:0; font-family:ui-monospace, Menlo, monospace; font-size:12.5px; }
+  .model-form p { flex:1 1 100%; margin:2px 0 0; color:var(--dim); font-size:12.5px; line-height:1.45; }
   .model .what { flex:1; min-width:0; } .model b { display:block; font-size:15px; }
   .model .what span { color:var(--dim); font-size:13px; }
   .model .use { color:var(--dim); font-size:13px; white-space:nowrap; }
@@ -517,9 +519,14 @@ const T = {
     readingChats: "Sohbetler okunuyor…", noChats: "Sohbet listesi okunamadı. ", saving: "Kaydediliyor…", retry: "Kaydedilemedi. Tekrar dene.",
     loading: "Yükleniyor…", yourName: "Adın", saved: "Kaydedildi", failed: "Olmadı", choose: "Sohbetleri seç", who: "Özetleri kim yazıyor",
     inUse: "Kullanımda", use: "Bunu kullan", notReady: "Kurulu değil", viaCode: "bu Mac'teki Claude Code oturumun",
-    whoNote: "Gemma seçiliyken mesajlar Amazon'a, Claude ya da Claude Code seçiliyken Anthropic'e gider. Anahtarlar Anahtar Zinciri'nde durur; kurulum README'de. " +
+    edit: "Düzenle", other: "Başka bir model", otherWhy: "OpenAI uyumlu herhangi bir servis: OpenAI, Gemini, OpenRouter, Ollama…",
+    modelName: "Model adı", address: "Servis adresi", badModel: "Kaydedilemedi. Adres https:// ile başlamalı; yalnızca bu Mac'teki bir model için http://localhost olabilir.",
+    modelHelp: "Bu servisteki başka bir modelin adını yazabilirsin. Boş bırakırsan varsayılana döner.",
+    otherHelp: "Servisin OpenAI uyumlu adresini ve model adını yaz. Anahtar isteyen servisler için anahtarı Anahtar Zinciri'ne 'whatsapp-radar-llm' adıyla eklemek gerekir; komutu README'de.",
+    whoNote: "Mesajlar seçtiğin servise gider; bu Mac'te çalışan bir modelde hiçbir yere gitmez. Anahtarlar Anahtar Zinciri'nde durur; kurulum README'de. " +
       "Modeli değiştirmek yazılmış özetleri silmez, yalnızca yeni mesajlar yeni modele sorulur.",
-    engineAsk: (name, to) => "Özetleri " + name + " yazsın mı? Bundan sonra okunabilir sohbetlerin son mesajları " + to + " şirketine gider.", nameWhy: "Gruplarda sana sorulan soruları bulmak için kullanılır.",
+    engineAsk: (name, to) => "Özetleri " + name + " yazsın mı? Bundan sonra okunabilir sohbetlerin son mesajları şuraya gider: " + to + ".",
+    engineAskLocal: name => "Özetleri " + name + " yazsın mı? Model bu Mac'te çalışıyor; mesajlar dışarı gitmez.", nameWhy: "Gruplarda sana sorulan soruları bulmak için kullanılır.",
     offCount: n => n + " sohbetin mesajları hiç okunmuyor.", mail: "Gmail ve Takvim", renewShort: "İzni yenile",
     mailExpired: "İznin süresi doldu; mailler ve takvim şu an dikkate alınmıyor.", mailOn: "Bağlı, yalnızca okuma izniyle.",
     mailOff: "Bağlı değil. Kurulum adımları README'de.", auto: "Otomatik yenileme", autoWhen: h => "Her sabah " + h + ":00'da ve panoyu açtığında.",
@@ -555,9 +562,14 @@ const T = {
     readingChats: "Reading the chat list…", noChats: "The chat list could not be read. ", saving: "Saving…", retry: "That could not be saved. Try again.",
     loading: "Loading…", yourName: "Your name", saved: "Saved", failed: "Failed", choose: "Choose chats", who: "Who writes the summaries",
     inUse: "In use", use: "Use this", notReady: "Not set up", viaCode: "your Claude Code sign-in on this Mac",
-    whoNote: "With Gemma, messages go to Amazon; with Claude or Claude Code, to Anthropic. Keys stay in the Keychain; the README has the setup. " +
+    edit: "Edit", other: "Another model", otherWhy: "Any OpenAI-compatible service: OpenAI, Gemini, OpenRouter, Ollama…",
+    modelName: "Model name", address: "Service address", badModel: "That could not be saved. The address must start with https://; http://localhost is allowed only for a model on this Mac.",
+    modelHelp: "You can name another model of this service. Leave it empty to go back to the default.",
+    otherHelp: "Enter the service's OpenAI-compatible address and the model name. If the service wants a key, add it to the Keychain as 'whatsapp-radar-llm'; the README has the command.",
+    whoNote: "Messages go to the service you choose; with a model running on this Mac they go nowhere. Keys stay in the Keychain; the README has the setup. " +
       "Changing the model keeps the summaries already written: only new messages are put to the new one.",
-    engineAsk: (name, to) => "Let " + name + " write the summaries? From now on, recent messages of the chats that can be read go to " + to + ".", nameWhy: "Used to spot questions asked to you in groups.",
+    engineAsk: (name, to) => "Let " + name + " write the summaries? From now on, recent messages of the chats that can be read go to: " + to + ".",
+    engineAskLocal: name => "Let " + name + " write the summaries? The model runs on this Mac; messages do not leave it.", nameWhy: "Used to spot questions asked to you in groups.",
     offCount: n => n === 1 ? "1 chat is never read." : n + " chats are never read.", mail: "Gmail and Calendar", renewShort: "Renew permission",
     mailExpired: "The permission has run out; mail and calendar are not looked at right now.", mailOn: "Connected, read-only.",
     mailOff: "Not connected. The README has the setup steps.", auto: "Automatic refresh", autoWhen: h => "Every morning at " + h + ":00 and whenever you open the board.",
@@ -878,18 +890,38 @@ function openPrefs() {
       tongue.append(b);
     });
     tongue.style.setProperty("--at", S.lang === "en" ? 1 : 0);
-    // One card per model. Choosing another one changes where the messages go, so it asks first.
+    // One card per way to reach a model. Its model name can be changed; the last card takes any
+    // OpenAI-compatible service. Choosing another one changes where the messages go, so it asks first.
     const model = el("div", "models");
     S.engines.forEach(e => {
-      const on = e.id === S.engine, card = el("button", "model" + (on ? " on" : "")), about = el("div", "what"), use = el("span", "use");
-      about.append(el("b", "", e.name), el("span", "", e.model + " · " + (e.via || L.viaCode)));
-      use.append(el("i", "led" + (on ? (e.ready ? "" : " bad") : " none")), on ? (e.ready ? L.inUse : L.notReady) : e.ready ? L.use : L.notReady);
-      card.append(about, use); card.disabled = on || !e.ready; card.setAttribute("aria-pressed", String(on));
-      card.addEventListener("click", () => {
-        if (!confirm(L.engineAsk(e.name, e.to))) return;
-        send("settings", { engine: e.id }).then(r => { if (!r.ok) throw new Error(); openPrefs(); }).catch(() => alert(L.notSaved));
+      const on = e.id === S.engine, own = e.id === "custom", title = e.name || L.other;
+      const card = el("div", "model" + (on ? " on" : "") + (e.ready || on ? "" : " off")), top = el("div", "top"), about = el("div", "what");
+      const sub = own ? (e.ready ? e.model + " · " + e.via : L.otherWhy) : e.model + " · " + (e.via || (e.id === "claude" ? "api.anthropic.com" : L.viaCode));
+      about.append(el("b", "", title), el("span", "", sub));
+      const use = el("span", "use"); use.append(el("i", "led" + (on ? (e.ready ? "" : " bad") : " none")), on ? (e.ready ? L.inUse : L.notReady) : e.ready ? "" : L.notReady);
+      const edit = el("button", "mini", L.edit), form = el("div", "model-form"); form.hidden = true;
+      top.append(about, ...(on || !e.ready ? [use] : []), edit);
+      if (!on && e.ready) {
+        const go = el("button", "act", L.use);
+        go.addEventListener("click", () => {
+          if (!confirm(e.local ? L.engineAskLocal(title) : L.engineAsk(title, e.to))) return;
+          send("settings", { engine: e.id }).then(r => { if (!r.ok) throw new Error(); openPrefs(); }).catch(() => alert(L.notSaved));
+        });
+        top.append(go);
+      }
+      const name = el("input", "field"); name.value = own || e.model ? e.model : ""; name.placeholder = L.modelName; name.maxLength = 120;
+      name.setAttribute("aria-label", L.modelName); name.spellcheck = false;
+      const url = el("input", "field"); url.value = e.url || ""; url.placeholder = "https://api.openai.com/v1"; url.maxLength = 200;
+      url.setAttribute("aria-label", L.address); url.spellcheck = false;
+      const keep = el("button", "act", L.save);
+      keep.addEventListener("click", () => {
+        const change = { engine: e.id, name: name.value.trim() }; if (own) change.url = url.value.trim();
+        send("settings", { model: change }).then(r => { if (!r.ok) throw new Error(); openPrefs(); }).catch(() => alert(own ? L.badModel : L.notSaved));
       });
-      model.append(card);
+      if (own) form.append(url);
+      form.append(name, keep, el("p", "", own ? L.otherHelp : L.modelHelp));
+      edit.addEventListener("click", () => { form.hidden = !form.hidden; if (!form.hidden) (own ? url : name).focus(); });
+      card.append(top, form); model.append(card);
     });
     const choose = el("button", "act", L.choose);
     choose.addEventListener("click", () => { document.getElementById("prefs").close(); openPicker(); });

@@ -171,7 +171,7 @@ def _never(_prompt: str) -> str:
 
 def _gemma():
     """Ask the chosen model; its key is read only if something is really asked."""
-    return analyze.llm.asker(chatlist.engine())
+    return analyze.llm.asker(chatlist.engine(), chatlist.models(), chatlist.custom_url())
 
 
 def load(db, now: float, use_llm: bool = False, ask=None, fetch=None) -> dict:

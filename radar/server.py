@@ -115,7 +115,7 @@ def save_pick(off_ids) -> int:
 
 def settings_state() -> dict:
     """What the settings screen shows. Keys and tokens stay in the Keychain."""
-    engines = llm.engines()
+    engines = llm.engines(chats.models(), chats.custom_url())
     return {"name": chats.my_name(), "lang": chats.language(), "off": len(chats.marked_jids()),
             "engine": chats.engine(), "engines": engines,
             "key": next(e["ready"] for e in engines if e["id"] == chats.engine()), "google": "expired" if google_expired() else "on" if google.connected() else "off",
@@ -298,9 +298,21 @@ def make_server(port: int = PORT, use_llm: bool = True) -> tuple[ThreadingHTTPSe
                     chats.set_language(lang)
                     if store.db_path().exists():
                         store.forget_answers()   # the next refresh writes them again, in the new language
+                change = body.get("model")
+                if isinstance(change, dict) and change.get("engine") in chats.ENGINES:
+                    try:
+                        if change["engine"] == "custom" and "url" in change:
+                            url = str(change["url"]).strip()
+                            chats.set_custom_url(llm.check_url(url) if url else "")
+                        chats.set_model(change["engine"], str(change.get("name", "")))
+                    except (ValueError, llm.LLMError):
+                        return self._reply(400, b"bad model")
+                    ready = {e["id"]: e["ready"] for e in llm.engines(chats.models(), chats.custom_url())}
+                    if not ready[chats.engine()]:
+                        chats.set_engine("gemma")    # the one in use was taken apart: back to the default
                 engine = body.get("engine")
                 if engine in chats.ENGINES and engine != chats.engine():
-                    if not next(e["ready"] for e in llm.engines() if e["id"] == engine):
+                    if not next(e["ready"] for e in llm.engines(chats.models(), chats.custom_url()) if e["id"] == engine):
                         return self._reply(409, b"not ready")
                     chats.set_engine(engine)     # answers already written stay; only new messages go to the new model
                 return self._reply(200, b"ok")

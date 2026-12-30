@@ -23,8 +23,8 @@ The screenshot uses made-up people and messages.
    device, no QR code, no way to send a message, no read receipts.
 2. Messages of the chats you allow are stored in a private database on your Mac.
 3. A model reads the recent messages of each chat that changed and returns JSON: does it need a
-   reply, what was promised, by whom. Gemma 4 31B on Amazon Bedrock by default; Claude if you
-   choose it (see "Choosing the model").
+   reply, what was promised, by whom. Gemma 4 31B on Amazon Bedrock by default, or any other model
+   you choose (see "Choosing the model").
 4. Optionally, your sent mail and calendar are checked (read-only) so that things you already
    handled by email or by booking a meeting are closed automatically.
 5. The board is a local web page served on `127.0.0.1`, behind a random path that only your
@@ -36,7 +36,7 @@ The screenshot uses made-up people and messages.
 - **Python 3.11 or newer.** No packages to install.
 - An **Amazon Bedrock API key** with access to `google.gemma-4-31b` in `eu-central-1`.
   Another model or region: set `BEDROCK_MODEL_ID` and `BEDROCK_REGION`.
-  Or use Claude instead: an Anthropic API key, or Claude Code signed in on this Mac.
+  Or another model instead: Claude, any OpenAI-compatible service, or one running on your Mac.
 
 ## Setup
 
@@ -119,25 +119,33 @@ the board then shows a banner with a button to renew it. `python3 -m radar googl
 
 ## Choosing the model
 
-Under Settings on the board, "Who writes the summaries" lists three choices. One that is not set
-up cannot be chosen.
+Any model can write the summaries. Under Settings on the board, "Who writes the summaries" lists
+four ways to reach one; "Edit" on a card changes its model name. One that is not set up cannot be
+chosen.
 
 | Choice | Needs | Messages go to |
 | --- | --- | --- |
-| Gemma (default) | the Bedrock key from step 1 | Amazon |
-| Claude | an Anthropic API key in the Keychain: `security add-generic-password -s whatsapp-radar-anthropic -a "$USER" -w` | Anthropic |
+| Amazon Bedrock (default: Gemma 4 31B) | the Bedrock key from step 1 | Amazon |
+| Anthropic API | an Anthropic API key in the Keychain: `security add-generic-password -s whatsapp-radar-anthropic -a "$USER" -w` | Anthropic |
 | Claude Code | the `claude` command installed and signed in on this Mac | Anthropic |
+| Another model | the address of any OpenAI-compatible service and a model name, entered on the card | that service |
+
+"Another model" covers OpenAI, Gemini, OpenRouter, Groq and the like (for example
+`https://api.openai.com/v1`), and models running on your own Mac such as Ollama
+(`http://localhost:11434/v1`), in which case nothing leaves the machine. If the service wants a
+key, store it with `security add-generic-password -s whatsapp-radar-llm -a "$USER" -w`. The address
+must be `https://`, except for `localhost`.
 
 Claude Code is asked as a plain model: no tools, no settings, no MCP servers, in an empty folder,
 with nothing saved. Changing the model keeps the summaries already written; only chats with new
-messages are put to the new one. Other Claude models: set `ANTHROPIC_MODEL` (default
-`claude-sonnet-5-6`) or `RADAR_CLAUDE_CODE_MODEL` (default `sonnet`).
+messages are put to the new one. The prompts were tuned on Gemma; a much smaller model may judge
+worse.
 
 ## Privacy
 
 - **Excluded chats** are never read, stored or sent anywhere.
-- **What leaves your Mac:** the recent messages of the other chats go to the model you chose (Bedrock, or
-  Anthropic with Claude) for analysis, and,
+- **What leaves your Mac:** the recent messages of the other chats go to the service of the model you chose
+  (Bedrock by default) for analysis, and,
   if Google is connected, the subject and snippet of matching sent mails. Nothing else.
   `python3 -m radar report --no-llm` sends nothing at all.
 - **What stays on your Mac:** the message database, your settings and the Google client file live in

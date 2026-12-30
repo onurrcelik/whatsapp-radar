@@ -172,7 +172,8 @@ def is_number(name: str) -> bool:
 
 
 LANGUAGES = ("tr", "en")
-ENGINES = ("gemma", "claude", "claude-code")
+ENGINES = ("gemma", "claude", "claude-code", "custom")
+MODEL_NAME = re.compile(r"[\w.:/@+-]{1,120}")
 
 # Added to every prompt when summaries are wanted in English; Turkish needs no note.
 ENGLISH_NOTE = ("\n\nIMPORTANT: write every free-text value of the JSON in English, whatever language the chat is in. "
@@ -210,6 +211,41 @@ def set_engine(name: str) -> None:
     path = settings_path()
     path.write_text(json.dumps(settings, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     path.chmod(0o600)
+
+
+def _put(key: str, value) -> None:
+    settings = _settings()
+    settings[key] = value
+    path = settings_path()
+    path.write_text(json.dumps(settings, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    path.chmod(0o600)
+
+
+def models() -> dict[str, str]:
+    """Model names I set on the board (settings.json "models"), by engine; the rest use their defaults."""
+    found = _settings().get("models")
+    return {k: str(v) for k, v in found.items() if k in ENGINES and v} if isinstance(found, dict) else {}
+
+
+def set_model(engine: str, name: str) -> None:
+    """Set an engine's model name; '' goes back to the default."""
+    name = name.strip()
+    if engine not in ENGINES or (name and not MODEL_NAME.fullmatch(name)):
+        raise ValueError(name)
+    chosen = models()
+    chosen.pop(engine, None)
+    if name:
+        chosen[engine] = name
+    _put("models", chosen)
+
+
+def custom_url() -> str:
+    """The address of the OpenAI-compatible service for the "custom" engine, '' if not set."""
+    return str(_settings().get("model_url") or "")
+
+
+def set_custom_url(url: str) -> None:
+    _put("model_url", url)
 
 
 def language_note() -> str:
